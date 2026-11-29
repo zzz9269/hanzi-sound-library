@@ -482,6 +482,22 @@ def _audio_files(sub: str) -> set:
 
 
 CMN_FILES = _audio_files("cmn")
+
+
+# Teochew file names are spelt from the Peng'im (ak.pengim_to_mogher_file),
+# and about one in eight spellings has no recording on mogher.com (梁 nion5 →
+# nio~5.mp3). data/raw/mogher_files.json lists the names mogher answered for
+# (checked one by one, slowly): a reading whose file isn't listed gets no play
+# button. ``None`` = list missing, don't filter.
+def _mogher_files() -> set | None:
+    p = Path(__file__).resolve().parent.parent / "data" / "raw" / "mogher_files.json"
+    try:
+        return set(json.loads(p.read_text("utf-8"))["files"])
+    except (OSError, ValueError, KeyError):
+        return None
+
+
+MOGHER_FILES = _mogher_files()
 VIE_FILES = _audio_files("vie")
 
 
@@ -516,6 +532,8 @@ def _audio_key(col: str, rom: str) -> str:
         if CZ_SYLLABLES and re.search(r"[iu]a(ng|g)\d$", rom) and rom not in CZ_SYLLABLES:
             return ""
         f = ak.pengim_to_mogher_file(rom)
+        if f and MOGHER_FILES is not None and f not in MOGHER_FILES:
+            return ""
         return f"m:{f}" if f else ""
     if col == "Hokkien" and is_poj(rom):          # (ak.has_ipa counts ⁿ as IPA)
         return "h:" + poj_to_tailo(rom)

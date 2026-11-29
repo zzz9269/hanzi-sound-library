@@ -119,10 +119,18 @@ def test_xlsx_to_pengim():
 
 def test_teochew_audio_only_for_chaozhou_syllables(monkeypatch):
     monkeypatch.setattr(bw, "CZ_SYLLABLES", {"tiêng1", "siang1", "ke3"})
+    monkeypatch.setattr(bw, "MOGHER_FILES", None)
     assert bw._audio_key("Teochew", "tiang1") == ""          # Swatow-only: no recording
     assert bw._audio_key("Teochew", "siang1").startswith("m:")
     assert bw._audio_key("Teochew", "ke3").startswith("m:")
     assert bw._audio_key("Teochew", "tin1").startswith("m:")   # filter is for -iang/-uang only
+
+
+def test_teochew_audio_only_for_files_mogher_has(monkeypatch):
+    monkeypatch.setattr(bw, "CZ_SYLLABLES", None)
+    monkeypatch.setattr(bw, "MOGHER_FILES", {"liang5.mp3"})
+    assert bw._audio_key("Teochew", "liang5") == "m:liang5.mp3"
+    assert bw._audio_key("Teochew", "nion5") == ""              # 梁: nio~5.mp3 is a 404
 
 
 @pytest.mark.parametrize("rom, ok", [("thiⁿ", True), ("ngó͘", True), ("chia̍h", True),
