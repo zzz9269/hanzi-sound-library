@@ -34,7 +34,6 @@ import pandas as pd
 
 from . import appkit as ak
 from . import paths
-from .scrapers import is_pfs
 from .sources import unihan_readings, wiktionary_zhpron
 
 OUT = paths.ROOT / "web" / "data"
@@ -580,8 +579,8 @@ def build_entry(ch, bucket, zh, meta, rank, data, colidx, prov_conf, uh=None):
                 roms.append((a, ml))
         scheme = ROM_SCHEME.get(col)
         ds_roms = list(roms)                     # the dataset's own (pre-Wiktionary)
-        if rom_w and col == "Hakka":       # Sixian Pha̍k-fa-sṳ only (see scrapers.is_pfs)
-            rom_w = " / ".join(r for r in re.split(r"\s*[/,]\s*", rom_w) if is_pfs(r.strip()))
+        if rom_w and col == "Hakka":       # Sixian Pha̍k-fa-sṳ only (see appkit.is_pfs)
+            rom_w = " / ".join(r for r in re.split(r"\s*[/,]\s*", rom_w) if ak.is_pfs(r.strip()))
         if rom_w:
             roms = [(r.strip(), False) for r in rom_w.split(" / ") if r.strip()]
             # Cantonese changed tones (變音, "jip6-2") are word-bound: Wiktionary's

@@ -1111,6 +1111,17 @@ _TONE_DIACRITIC = {
 _CHECKED_FINALS = {"poj": ("p", "t", "k", "h"), "pfs": ("p", "t", "k"),
                    "buc": ("k", "h")}
 
+# A Pha̍k-fa-sṳ syllable never has Taiwan-pinyin tone marks or digits, never
+# starts with b- d- g- z- or a bare c-, and never ends in -b -d -g (but -ng is
+# fine). A few Wiktionary pages put Hailu spellings in the Sixian field.
+_NOT_PFS = re.compile(r"[ˊˋˇ˖⁺0-9]|^(?:b|d|g|z|q|x|rh|c(?!h))|(?:b|d|(?<!n)g)$")
+
+
+def is_pfs(form: str) -> bool:
+    bare = re.sub(r"[̀-ͯ]", "", unicodedata.normalize("NFD", form or ""))   # ńg → ng
+    return bool(bare) and not _NOT_PFS.search(bare)
+
+
 # dialect column → its romanisation scheme. The scheme tells the ≈ approximation
 # (a) how to read the tone (accent / trailing digit / leading Wugniu digit) and
 # (b) which class→contour table to use.

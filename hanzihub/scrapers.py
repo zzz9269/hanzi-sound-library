@@ -23,6 +23,8 @@ import pandas as pd
 import requests
 from bs4 import BeautifulSoup
 
+from .appkit import is_pfs
+
 log = logging.getLogger("hanzihub")
 
 _WIKT_API = "https://en.wiktionary.org/w/api.php"
@@ -160,17 +162,6 @@ def _clean_zhpron(v):
             if c and "=" not in c and not _HAN_RE.search(c) and c not in out:
                 out.append(c)
     return " / ".join(out[:4])
-
-
-# A Pha̍k-fa-sṳ syllable never has Taiwan-pinyin tone marks or digits, never
-# starts with b- d- g- z- or a bare c-, and never ends in -b -d -g (but -ng is
-# fine). A few Wiktionary pages put Hailu spellings in the Sixian field.
-_NOT_PFS = re.compile(r"[ˊˋˇ˖⁺0-9]|^(?:b|d|g|z|q|x|rh|c(?!h))|(?:b|d|(?<!n)g)$")
-
-
-def is_pfs(form: str) -> bool:
-    bare = re.sub(r"[̀-ͯ]", "", unicodedata.normalize("NFD", form or ""))   # ńg → ng
-    return bool(bare) and not _NOT_PFS.search(bare)
 
 
 def _parse_hakka(hv):
