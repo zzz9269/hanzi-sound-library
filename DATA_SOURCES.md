@@ -22,6 +22,21 @@ listed here.
 | **nk2028 qieyun-data** (廣韻) | fanqie, MC rime positions | <https://github.com/nk2028/qieyun-data> | see the repository |
 | `客家話.xlsx`, `潮州話.xlsx` | Hakka, Teochew (Peng'im) | compiled spreadsheets bundled with the project | |
 
+## Dictionary
+
+The web app's dictionary (`data/dict/`, built by `hanzihub/dictionary.py`) is
+compiled from the sources below and shared under **CC BY-SA 4.0**, with credit to
+them. Every definition block in an entry names the source it came from.
+
+| Source | Used for | Where it comes from | Terms |
+|---|---|---|---|
+| **CC-CEDICT** (MDBG) | Chinese words, Mandarin readings and definitions | <https://www.mdbg.net/chinese/dictionary?page=cedict> | CC BY-SA 4.0 |
+| **CC-Canto** and the CC-CEDICT Cantonese readings (Pleco) | Cantonese words, Jyutping, definitions | <https://cccanto.org> | CC BY-SA 3.0 |
+| **JMdict** (Electronic Dictionary Research and Development Group) | Japanese words, kana readings, definitions | <https://www.edrdg.org/jmdict/j_jmdict.html> | CC BY-SA 4.0, per the [EDRDG licence](https://www.edrdg.org/edrdg/licence.html) |
+| **Wiktionary**, via **kaikki.org** | Chinese, Japanese, Korean and Vietnamese definitions and examples; Hokkien, Teochew, Hakka and Wu readings; hanja; chữ Hán / Nôm | <https://kaikki.org> | CC BY-SA 4.0 |
+| **Tatoeba** | example sentences with English translations | <https://tatoeba.org> | CC BY 2.0 FR |
+| **jieba** word frequencies | ordering Chinese results, matching sentences to words | <https://github.com/fxsjy/jieba> | MIT |
+
 Services the app calls at run time, for display only (nothing is stored in the
 dataset): Wiktionary, JapanDict, koreanhanja.app, the Nôm Foundation lookup,
 ithuan.tw (Taiwanese TTS), mogher.com (Teochew recordings), Lohankha, and

@@ -3,6 +3,7 @@ import * as A from "./audio.js";
 import * as W from "./wikt.js";
 import * as T from "./tree.js";
 import * as N from "./notation.js";
+import * as X from "./dict.js";
 
 // ---------------------------------------------------------------- helpers --
 const $ = (s, r = document) => r.querySelector(s);
@@ -474,6 +475,7 @@ async function charView(ch) {
         <button class="btn ${isSaved ? "on" : ""}" id="save-btn">${ICON.star}<span>${isSaved ? "Saved" : "Save"}</span></button>
         <button class="btn" id="copy-btn">${ICON.copy}<span>Copy</span></button>
         ${navigator.share ? `<button class="btn" id="share-btn">${ICON.share}<span>Share</span></button>` : ""}
+        <a class="btn" href="#/dict/${enc(ch)}"><span>Words with ${esc(ch)}</span></a>
         <a class="btn ghost" href="${W.pageUrl(ch)}" target="_blank" rel="noopener">${ICON.ext}<span>Wiktionary</span></a>
       </div>
     </div>
@@ -962,7 +964,7 @@ async function poemView(id) {
 // ----------------------------------------------------------- saved/settings --
 async function savedView() {
   document.title = "Saved · 漢字音庫";
-  const s = saved(), r = recent(), sp = savedPoems();
+  const s = saved(), r = recent(), sp = savedPoems(), sw = savedWords();
   const allPoems = sp.length ? await D.poems().catch(() => []) : [];
   const poemById = Object.fromEntries(allPoems.map((x) => [x.id, x]));
   const chip = (c) => `<a class="char-chip" href="#/c/${enc(c)}">${esc(c)}</a>`;
@@ -972,6 +974,9 @@ async function savedView() {
     <h1 class="page-title">Saved</h1>
     <div class="card pad"><div class="eyebrow" style="margin-bottom:10px">Saved characters</div>
       ${s.length ? `<div class="chips">${s.map(chip).join("")}</div>` : `<p class="muted" style="margin:0">Tap ★ Save on any character to keep it here.</p>`}</div>
+    <div class="card pad" style="margin-top:14px"><div class="eyebrow" style="margin-bottom:10px">Saved words</div>
+      ${sw.length ? `<div class="results">${sw.map((w) => `<a class="res dres" href="#/dict/${enc(w.h)}"><span class="g han">${esc(w.h)}</span><span class="p"></span><span class="d">${esc(w.g || "")}</span><span class="c">${esc(X.LANG[w.lang]?.short || "")}</span></a>`).join("")}</div>`
+        : `<p class="muted" style="margin:0">Tap ★ Save on any dictionary entry to keep it here.</p>`}</div>
     <div class="card pad" style="margin-top:14px"><div class="eyebrow" style="margin-bottom:10px">Saved poems</div>
       ${sp.length ? `<div class="poem-list">${sp.map((id) => poemById[id]).filter(Boolean).map((x) => `<a class="poem-item" href="#/poem/${x.id}"><b>${tabooHTML(x.title)}</b><span>${tabooHTML(x.author)}</span></a>`).join("")}</div>`
         : `<p class="muted" style="margin:0">Tap ★ Save on any poem to keep it here.</p>`}</div>
@@ -1028,7 +1033,7 @@ async function savedView() {
     sw.postMessage({ type: "prefetch", urls: D.offlineUrls() });
   };
   $("#export-btn").onclick = () => {
-    const blob = new Blob([JSON.stringify({ app: "hanzi-sound-library", saved: saved(), savedPoems: savedPoems(), recent: recent() }, null, 1)], { type: "application/json" });
+    const blob = new Blob([JSON.stringify({ app: "hanzi-sound-library", saved: saved(), savedPoems: savedPoems(), savedWords: savedWords(), recent: recent() }, null, 1)], { type: "application/json" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob); a.download = "hanzi-saved.json";
     document.body.appendChild(a); a.click(); a.remove();
@@ -1040,6 +1045,10 @@ async function savedView() {
       const j = JSON.parse(await f.text());
       const merge = (key, list) => Array.isArray(list) && D.store.set(key, [...new Set([...D.store.get(key, []), ...list.filter((x) => typeof x === "string")])]);
       merge("saved", j.saved); merge("savedPoems", j.savedPoems);
+      if (Array.isArray(j.savedWords)) {
+        const have = savedWords(), key = (w) => `${w.lang}:${w.h}`, seen = new Set(have.map(key));
+        D.store.set("savedWords", [...have, ...j.savedWords.filter((w) => w && typeof w.h === "string" && X.LANG[w.lang] && !seen.has(key(w)))]);
+      }
       toast("Imported"); savedView();
     } catch { toast("That file isn't a saved-list export"); }
   };
@@ -1109,6 +1118,177 @@ function footer() {
   return `<p class="footer">漢字音庫 · data from Unihan, Wiktionary (CC BY-SA), MCPDict & more · <a href="https://github.com/zzz9269/hanzi-sound-library/blob/main/DATA_SOURCES.md" target="_blank" rel="noopener">credits</a></p>`;
 }
 
+// -------------------------------------------------------------- dictionary --
+// Pleco-style dictionary for Chinese (every variety), Japanese, Korean and
+// Vietnamese. Data: hanzihub/dictionary.py → hanzihub/dict_web.py → web/js/dict.js.
+const DICT_FILTERS = [["all", "All"], ["zh", "中文"], ["ja", "日本語"], ["ko", "한국어"], ["vi", "Việt"]];
+const ZH_READ = [["m", "Mandarin", "普通話", "zh-CN"], ["y", "Cantonese", "粵語", "zh-HK"],
+  ["h", "Taiwanese Hokkien", "臺語", ""], ["hg", "Hokkien", "閩南語", ""], ["t", "Teochew", "潮州話", ""],
+  ["k", "Hakka (Sixian)", "客家話", ""], ["w", "Wu (Shanghai)", "吳語", ""]];
+const TTS_LANG = { zh: "zh-CN", ja: "ja-JP", ko: "ko-KR", vi: "vi-VN" };
+const savedWords = () => D.store.get("savedWords", []);
+let dictTimer = 0, dictSeq = 0;
+
+async function dictReady() {
+  try { await X.init(D.meta().v); } catch { /* offline: reported below */ }
+  return X.available();
+}
+
+function resultHTML(ref, s) {
+  if (!s) return "";
+  const [h, r, g] = s;
+  const lang = ref.slice(0, 2);
+  return `<a class="res dres" href="#/w/${ref}"><span class="g han">${esc(h)}</span><span class="p">${esc(r)}</span><span class="d">${esc(g)}</span><span class="c">${esc(X.LANG[lang].short)}</span></a>`;
+}
+
+async function dictResults(q, out) {
+  const seq = ++dictSeq;
+  if (!q.trim()) { out.innerHTML = dictHint(); return; }
+  out.innerHTML = `<div class="loading"><span class="spinner"></span>Searching…</div>`;
+  const filt = settings.dictLang || "all";
+  let refs = await X.search(q, { limit: 120 });
+  if (filt !== "all") refs = refs.filter((r) => r.startsWith(filt));
+  refs = refs.slice(0, 60);
+  const sums = await X.summaries(refs);
+  if (seq !== dictSeq) return;                       // a newer keystroke won
+  if (!refs.length) { out.innerHTML = `<div class="empty"><span class="han">無</span>No entries for “${esc(q)}”.</div>`; return; }
+  // one section per language, in the order the first hit of each appears
+  const groups = new Map();
+  refs.forEach((r, i) => { const l = r.slice(0, 2); if (!groups.has(l)) groups.set(l, []); groups.get(l).push(resultHTML(r, sums[i])); });
+  out.innerHTML = [...groups].map(([l, items]) => groups.size > 1
+    ? `<section class="section"><div class="section-head"><h2>${esc(X.LANG[l].name)}</h2><span class="han">${esc(X.LANG[l].native)}</span></div><div class="results">${items.join("")}</div></section>`
+    : `<div class="results">${items.join("")}</div>`).join("");
+}
+
+function dictHint() {
+  return `<div class="dict-hint">
+    <p>Type a word in any of these and the results update as you type:</p>
+    <div class="chips">${[["我們", "Chinese"], ["食べる", "kanji"], ["たべる", "kana"], ["학교", "hangul"], ["học", "chữ Quốc ngữ"],
+      ["nihao", "pinyin"], ["sik6faan6", "Jyutping"], ["taberu", "romaji"], ["school", "English"]]
+      .map(([w, l]) => `<a class="dict-eg" href="#/dict/${enc(w)}"><b>${esc(w)}</b><span>${esc(l)}</span></a>`).join("")}</div></div>`;
+}
+
+async function dictView(q = "") {
+  document.title = "Dictionary · 漢字音庫";
+  view.innerHTML = `<div class="fade-in">
+    <h1 class="page-title">Dictionary <span class="han muted" style="font-size:20px">辭典</span></h1>
+    <p class="page-sub">Chinese (Mandarin, Cantonese, Hokkien, Teochew, Hakka, Wu), Japanese, Korean and Vietnamese, with meanings and example sentences.</p>
+    <div class="dict-box"><input id="dq" class="input" type="search" enterkeyhint="search" spellcheck="false" autocomplete="off"
+      placeholder="漢字, かな, 한글, Quốc ngữ, pinyin or English" value="${esc(q)}" aria-label="Search the dictionary"></div>
+    <div class="seg dict-filter" role="group" aria-label="Language">${DICT_FILTERS.map(([k, l]) =>
+      `<button data-dl="${k}" class="${(settings.dictLang || "all") === k ? "on" : ""}">${esc(l)}</button>`).join("")}</div>
+    <div id="dres"></div>
+    ${footer()}
+  </div>`;
+  const out = $("#dres"), box = $("#dq");
+  if (!(await dictReady())) {
+    out.innerHTML = `<div class="empty"><span class="han">斷</span>The dictionary couldn't load. Check your connection and try again.</div>`;
+    return;
+  }
+  const run = () => {
+    const v = box.value;
+    history.replaceState(null, "", v.trim() ? `#/dict/${enc(v.trim())}` : "#/dict");
+    dictResults(v, out);
+  };
+  box.addEventListener("input", () => { clearTimeout(dictTimer); dictTimer = setTimeout(run, 160); });
+  box.addEventListener("keydown", (ev) => { if (ev.key === "Enter") { clearTimeout(dictTimer); run(); box.blur(); } });
+  $$("[data-dl]").forEach((b) => b.addEventListener("click", () => {
+    settings.dictLang = b.dataset.dl; saveSettings();
+    $$("[data-dl]").forEach((x) => x.classList.toggle("on", x === b));
+    dictResults(box.value, out);
+  }));
+  dictResults(q, out);
+  if (!q && matchMedia("(pointer: fine)").matches) box.focus();
+}
+
+// Hepburn for kana shown under Japanese headwords (the app's kanaRomaji)
+const jaRoman = (k) => { try { return kanaRomaji(k); } catch { return ""; } };
+
+function exampleHTML(x, lang) {
+  const link = lang === "zh" && x.t.length <= 60 ? `href="#/p/${enc(x.t)}"` : "";
+  return `<div class="dx"><${link ? "a" : "span"} class="dx-t han" ${link}>${esc(x.t)}</${link ? "a" : "span"}>${x.v ? `<span class="pill">${esc(x.v)}</span>` : ""}
+    ${x.r ? `<div class="dx-r">${esc(x.r)}</div>` : ""}${x.e ? `<div class="dx-e">${esc(x.e)}</div>` : ""}</div>`;
+}
+
+const altHTML = (a) => (a || []).map(([f, l]) => `<span class="dalt"><span class="han">${esc(f)}</span><small>${esc(l)}</small></span>`).join("");
+
+function blockHTML(b, lang, ownForms = false) {
+  const forms = ownForms && b.a ? `<div class="dalts">${altHTML(b.a)}</div>` : "";
+  let prevPos = "", kanaSaid = 0;          // "usually kana": once per block
+  const senses = (b.s || []).map((s) => `<li>
+      ${s.p && s.p !== prevPos ? `<span class="dpos">${esc(prevPos = s.p)}</span>` : ""}${(s.l || []).filter((l) => l !== "usually kana" || !(kanaSaid++)).map((l) => `<span class="dlab">${esc(l)}</span>`).join("")}
+      <span class="dg">${esc(s.g)}</span>
+      ${(s.x || []).map((x) => exampleHTML(x, lang)).join("")}</li>`).join("");
+  return `<div class="dblock"><div class="dsrc"><b>${esc(b.src)}</b>${b.r ? ` · <span class="dsrc-r">${esc(b.r)}</span>` : ""}${b.p ? ` · <i>${esc(b.p)}</i>` : ""}</div>${forms}<ol class="dsenses">${senses}</ol></div>`;
+}
+
+async function wordView(ref) {
+  view.innerHTML = `<div class="loading"><span class="spinner"></span>Loading…</div>`;
+  if (!(await dictReady())) throw new Error("dictionary unavailable");
+  const e = await X.entry(ref);
+  if (!e) { notFound(`w/${ref}`); return; }
+  const lang = e.lang;
+  document.title = `${e.h} · Dictionary · 漢字音庫`;
+  const r = e.r || {};
+  // other written forms: simplified, kana/kanji spellings, hanja, chữ Hán/Nôm
+  // Korean / Vietnamese hanja belong to one etymology (사랑 "love" has none,
+  // 사랑 "guest room" is 舍廊): in the header only when every block agrees
+  const blocks = e.d || [];
+  const perBlock = (lang === "ko" || lang === "vi") &&
+    new Set(blocks.map((b) => JSON.stringify(b.a || []))).size > 1;
+  const alts = perBlock ? "" : altHTML(e.a);
+  let readings = "";
+  if (lang === "zh") {
+    // "nǐhǎo" and "nǐ hǎo" are one reading spaced two ways
+    const uniq = (list) => [...new Map(list.map((x) => [x.replace(/[\s-]/g, ""), x])).values()];
+    readings = ZH_READ.filter(([k]) => r[k]?.length).map(([k, name, native, tts]) =>
+      `<div class="drow"><span class="dlang">${esc(name)}<small class="han">${esc(native)}</small></span><span class="dread">${esc(uniq(r[k]).join(" / "))}</span>${tts ? ttsBtn(e.h, tts, { small: true, label: `Play ${name}` }) : ""}</div>`).join("");
+  } else if (lang === "ja") {
+    const kana = r.kana || [];
+    readings = kana.length ? `<div class="drow"><span class="dlang">Reading<small class="han">読み</small></span><span class="dread"><span class="han">${esc(kana.join(" / "))}</span> <span class="muted">${esc(kana.map(jaRoman).join(" / "))}</span></span>${ttsBtn(kana[0], "ja-JP", { small: true, label: "Play Japanese" })}</div>` : "";
+  } else if (lang === "ko") {
+    readings = `<div class="drow"><span class="dlang">Korean<small class="han">한국어</small></span><span class="dread">${esc((r.rom || []).join(" / "))}</span>${ttsBtn(e.h, "ko-KR", { small: true, label: "Play Korean" })}</div>`;
+  } else if (lang === "vi") {
+    readings = `<div class="drow"><span class="dlang">Vietnamese<small>Tiếng Việt</small></span><span class="dread"></span>${ttsBtn(e.h, "vi-VN", { small: true, label: "Play Vietnamese" })}</div>`;
+  }
+  // characters: the bridge to each character's pronunciation page
+  const hanForms = [e.h, ...(e.a || []).map((a) => a[0])].join("");
+  const chars = [...new Set(D.chars(hanForms).filter(D.isHan))].slice(0, 12);
+  // keyed by language + headword: entry ids change from one build to the next
+  const isMe = (w) => w.lang === lang && w.h === e.h;
+  const saved = savedWords().some(isMe);
+  const pleco = lang === "zh" ? `<a class="btn" href="plecoapi://x-callback-url/s?q=${enc(e.h)}">Pleco</a>` : "";
+  view.innerHTML = `<article class="fade-in">
+    <div class="dhead"><h1 class="dh han">${esc(e.h)}</h1><span class="pill">${esc(X.LANG[lang].name)}</span></div>
+    ${alts ? `<div class="dalts">${alts}</div>` : ""}
+    <div class="hero-actions">
+      <button class="btn ${saved ? "on" : ""}" id="dsave">${ICON.star}<span>${saved ? "Saved" : "Save"}</span></button>
+      <button class="btn" id="dcopy">${ICON.copy}<span>Copy</span></button>${pleco}
+    </div>
+    ${readings ? `<div class="card dreads">${readings}</div>` : ""}
+    <section class="section"><div class="section-head"><h2>Meanings</h2></div>
+      <div class="card pad">${blocks.map((b) => blockHTML(b, lang, perBlock)).join("") || `<p class="muted">No definitions.</p>`}</div></section>
+    ${e.x?.length ? `<section class="section"><div class="section-head"><h2>Example sentences</h2><span class="muted" style="font-size:12.5px">Tatoeba</span></div>
+      <div class="card pad">${e.x.map((x) => exampleHTML(x, lang)).join("")}</div></section>` : ""}
+    ${chars.length ? `<section class="section"><div class="section-head"><h2>Characters</h2><span class="muted" style="font-size:12.5px">how each sounds, in every variety</span></div>
+      <div class="chips">${chars.map((c) => `<a class="char-chip" href="#/c/${enc(c)}">${esc(c)}</a>`).join("")}</div></section>` : ""}
+    <p class="dcredit">From ${esc([...new Set((e.d || []).map((b) => b.src))].join(", "))}${e.x?.length ? ", Tatoeba" : ""}. <a href="https://github.com/zzz9269/hanzi-sound-library/blob/main/DATA_SOURCES.md" target="_blank" rel="noopener">Licences</a></p>
+    ${footer()}
+  </article>`;
+  $("#dcopy").onclick = () => copyText(e.h);
+  $("#dsave").onclick = () => {
+    const list = savedWords();
+    const i = list.findIndex(isMe);
+    if (i >= 0) list.splice(i, 1);
+    else list.unshift({ lang, h: e.h, g: (e.d?.[0]?.s?.[0]?.g || "").slice(0, 60) });
+    D.store.set("savedWords", list.slice(0, 500));
+    const on = i < 0;
+    $("#dsave").classList.toggle("on", on);
+    $("#dsave span").textContent = on ? "Saved" : "Save";
+    toast(on ? "Saved" : "Removed from Saved");
+  };
+}
+
 // ------------------------------------------------------------------ router --
 function setTab(tab) {
   $$("[data-tab]").forEach((a) => a.classList.toggle("active", a.dataset.tab === tab));
@@ -1133,6 +1313,8 @@ async function route() {
     else if (kind === "poems") { setTab("poems"); qbox.value = ""; await poemsView(arg); }
     else if (kind === "poem" && arg) { setTab("poems"); qbox.value = ""; await poemView(arg); }
     else if (kind === "saved") { setTab("saved"); qbox.value = ""; await savedView(); }
+    else if (kind === "dict") { setTab("dict"); qbox.value = ""; await dictView(arg); }
+    else if (kind === "w" && arg) { setTab("dict"); qbox.value = ""; await wordView(arg); }
     else if (!kind) { setTab("home"); qbox.value = ""; homeView(); }
     else { setTab(""); qbox.value = ""; notFound(raw); }
   } catch (err) {

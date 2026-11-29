@@ -1051,6 +1051,9 @@ def build(out: Path = OUT, verbose=True):
         days.append([t if shards[f"{ord(t) >> 8:x}"].get(t) else c,
                      _first_t(e, "Mandarin"), _first_t(e, "Cantonese"), e.get("d", ""), words])
     _dump(out / "daily.json", {"days": days})
+    # the dictionary (data/dict/*.jsonl.gz from hanzihub.dictionary)
+    from . import dict_web
+    dict_web.export(out, verbose=verbose)
     # content hash: the app appends ?v=<hash> to every data request, so the
     # service worker never serves a shard from one build with meta from another
     h = hashlib.sha1()
@@ -1060,7 +1063,8 @@ def build(out: Path = OUT, verbose=True):
         b = f.read_bytes()
         h.update(f.relative_to(out).as_posix().encode() + b)
         rel = f.relative_to(out).as_posix()
-        if not rel.startswith("p/"):
+        # phrases and the dictionary load on demand; "Use offline" skips them
+        if not rel.startswith(("p/", "d/", "x/", "x1/")) and rel != "dict.json":
             offline.append(rel)
             size += len(b)
     columns_json = json.dumps(columns, ensure_ascii=False, sort_keys=True).encode()

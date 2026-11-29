@@ -1,0 +1,175 @@
+"""Export the dictionaries (data/dict/<lang>.jsonl.gz, made by
+hanzihub.dictionary) for the web app. Called from hanzihub.build_web; needs
+nothing beyond the standard library, so it runs in CI.
+
+Layout under web/data/:
+  d/<lang>/<n>.json    full entries, ENTRY_SHARD per file, in commonness order
+  d/<lang>/s<n>.json   one-line summaries [headword, reading, gloss], SUM_SHARD
+                       per file, for result lists
+  x/<bucket>.json      search keys of 2+ characters, bucketed by a hash of the
+                       key's first two characters: {key: [ref, …]}
+  x1/<bucket>.json     single-character keys: {char: {"e": exact refs,
+                       "p": refs of the commonest keys starting with it}}
+  dict.json            languages, counts, shard sizes
+A ref is "<lang><id>" (zh12). Keys are folded (see fold): lower case, no
+accents or tone marks, no spaces or punctuation, so "Nǐ hǎo", "ni3hao3" and
+"nihao" all meet at "nihao"; CJK, kana and hangul are kept as written.
+web/js/dict.js must fold and hash exactly the same way.
+"""
+from __future__ import annotations
+
+import collections
+import gzip
+import heapq
+import json
+import re
+import unicodedata
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+DICT_DIR = ROOT / "data" / "dict"
+LANGS = ["zh", "ja", "ko", "vi"]
+ENTRY_SHARD = 200
+SUM_SHARD = 1000
+BUCKETS = 4096
+PER_KEY = 60          # refs kept per key and language
+PREFIX_TOP = 80       # refs kept per single-character prefix
+
+_STOP = set("a an the of to in on at for by with from as or and is be sb sth one's "
+            "something somebody someone etc used also".split())
+
+
+def fold(s: str) -> str:
+    """Search-key folding, mirrored in web/js/dict.js."""
+    s = unicodedata.normalize("NFC", s.lower())
+    if re.search(r"[a-zà-ỹđ]", s):
+        s = s.replace("đ", "d").replace("ü", "u").replace("ǚ", "u")
+        s = "".join(c for c in unicodedata.normalize("NFD", s) if not unicodedata.combining(c))
+        s = re.sub(r"[^a-z぀-ヿ㐀-鿿가-힯\U00020000-\U0003ffff]", "", s)
+    else:
+        s = re.sub(r"[\s·・\-'’,.!?。，、！？()（）]", "", s)
+    return s
+
+
+def bucket(key: str) -> str:
+    """FNV-1a over the UTF-16 code units of the key's first two characters."""
+    head = "".join(list(key)[:2]).encode("utf-16-le")
+    h = 0x811C9DC5
+    for i in range(0, len(head), 2):
+        h ^= head[i] | (head[i + 1] << 8)
+        h = (h * 0x01000193) & 0xFFFFFFFF
+    return format(h % BUCKETS, "03x")
+
+
+def _gloss(e: dict) -> str:
+    for b in e.get("d", []):
+        for s in b.get("s", []):
+            g = re.sub(r"\s*\([^)]*\)", "", s.get("g", "")).strip(" ;,")
+            if g:
+                return g[:70]
+    return ""
+
+
+def _reading(lang: str, e: dict) -> str:
+    r = e.get("r", {})
+    if lang == "zh":
+        return " · ".join(x for x in ((r.get("m") or [""])[0], (r.get("y") or [""])[0]) if x)
+    if lang == "ja":
+        return (r.get("kana") or [""])[0]
+    # Korean: hanja · romanisation; Vietnamese: chữ Hán / Nôm. When the
+    # etymologies disagree (사랑) the list shows none rather than a wrong one.
+    forms = {json.dumps(b.get("a") or []) for b in e.get("d", [])}
+    han = " ".join(f for f, _ in e.get("a", [])[:2]) if len(forms) == 1 else ""
+    return " · ".join(x for x in (han, (r.get("rom") or [""])[0]) if x)
+
+
+def _keys(lang: str, e: dict):
+    """(key, score) pairs an entry is found under; lower scores list first.
+    0 headword · 1 other spelling or reading · then English: 2 the word is a
+    whole gloss ("school" → 學校), 3 in the first sense, 4 anywhere else."""
+    yield e["h"], 0
+    for form, _ in e.get("a", []):
+        yield form, 1
+    r = e.get("r", {})
+    for k in ("m", "y", "kana", "rom"):
+        for v in r.get(k, []):
+            yield v, 1
+    best = {}
+    n = 0
+    for b in e.get("d", []):
+        for s in b.get("s", [])[:6]:
+            raw = s.get("g", "").lower()
+            g = re.sub(r"\([^)]*\)", " ", raw)
+            # a whole, unqualified gloss: "school", "to love" (not "school (of thought)")
+            whole = {re.sub(r"^(to|a|an|the) ", "", x.strip()) for x in re.split(r"[;,]", raw) if "(" not in x}
+            for w in re.findall(r"[a-z][a-z'\-]+", g):
+                if w in _STOP or len(w) < 2:
+                    continue
+                sc = 2 if (w in whole and n == 0) else 3 if (w in whole or n == 0) else 4
+                if sc < best.get(w, 9):
+                    best[w] = sc
+            n += 1
+    yield from best.items()
+
+
+def export(out: Path, verbose: bool = True) -> dict:
+    # key -> lang -> heap of the PER_KEY best (score, id); entries come in
+    # commonness order, so ties keep the commoner word
+    keys = collections.defaultdict(dict)
+    meta = {"langs": {}, "entryShard": ENTRY_SHARD, "sumShard": SUM_SHARD, "buckets": BUCKETS}
+    for lang in LANGS:
+        p = DICT_DIR / f"{lang}.jsonl.gz"
+        if not p.exists():
+            continue
+        entries = [json.loads(l) for l in gzip.open(p, "rt", encoding="utf-8")]
+        d = out / "d" / lang
+        d.mkdir(parents=True, exist_ok=True)
+        for i in range(0, len(entries), ENTRY_SHARD):
+            _dump(d / f"{i // ENTRY_SHARD}.json", entries[i:i + ENTRY_SHARD])
+        for i in range(0, len(entries), SUM_SHARD):
+            _dump(d / f"s{i // SUM_SHARD}.json",
+                  [[e["h"], _reading(lang, e), _gloss(e)] for e in entries[i:i + SUM_SHARD]])
+        for i, e in enumerate(entries):
+            mine = {}
+            for k, sc in _keys(lang, e):
+                fk = fold(k)
+                if fk and sc < mine.get(fk, 9):
+                    mine[fk] = sc
+            for fk, sc in mine.items():
+                h = keys[fk].setdefault(lang, [])
+                item = (-sc, -i)                     # max-heap on (score, id)
+                if len(h) < PER_KEY:
+                    heapq.heappush(h, item)
+                elif item > h[0]:
+                    heapq.heapreplace(h, item)
+        meta["langs"][lang] = {"count": len(entries)}
+        if verbose:
+            print(f"[web] dictionary {lang}: {len(entries):,} entries")
+    # 2+ character keys → hashed buckets; single characters → x1 with a
+    # "starts with" list built from every key's first character
+    multi = collections.defaultdict(dict)
+    single = collections.defaultdict(dict)
+    starts = collections.defaultdict(list)
+    for k, by_lang in keys.items():
+        ranked = sorted((-sc, -ni, lang) for lang, h in by_lang.items() for sc, ni in h)
+        refs = [f"{lang}{i}" for _, i, lang in ranked]
+        if len(list(k)) == 1:
+            single[bucket(k)].setdefault(k, {})["e"] = refs
+        else:
+            multi[bucket(k)][k] = refs
+            starts[list(k)[0]].extend(r for (sc, _, _), r in zip(ranked[:3], refs) if sc < 2)
+    for ch, refs in starts.items():
+        # commonest first: lower id = commoner within a language
+        uniq = sorted(set(refs), key=lambda r: int(re.sub(r"^\D+", "", r)))[:PREFIX_TOP]
+        single[bucket(ch)].setdefault(ch, {})["p"] = uniq
+    for b, m in multi.items():
+        _dump(out / "x" / f"{b}.json", m)
+    for b, m in single.items():
+        _dump(out / "x1" / f"{b}.json", m)
+    _dump(out / "dict.json", meta)
+    return meta
+
+
+def _dump(p: Path, obj) -> None:
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(json.dumps(obj, ensure_ascii=False, separators=(",", ":")), "utf-8")

@@ -10,6 +10,7 @@ on:
       - "hanzihub/**"
       - "data/out/**"
       - "data/raw/**"
+      - "data/dict/**"
       - "requirements.txt"
       - ".github/workflows/pages.yml"
   workflow_dispatch:
