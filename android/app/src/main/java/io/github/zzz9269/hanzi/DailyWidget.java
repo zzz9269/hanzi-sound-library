@@ -92,6 +92,12 @@ public class DailyWidget extends AppWidgetProvider {
         }
     }
 
+    /** Opens a page of the site inside this app (MainActivity), not the browser. */
+    private static Intent inApp(Context ctx, Uri page) {
+        return new Intent(ctx, MainActivity.class).setAction(Intent.ACTION_VIEW).setData(page)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+    }
+
     /** Days since 1970-01-01, counted at local midnight (as the web app does). */
     static long localDay() {
         long now = System.currentTimeMillis();
@@ -125,7 +131,7 @@ public class DailyWidget extends AppWidgetProvider {
             // a damaged cache: show the placeholder and re-fetch next time
             cache.delete();
         }
-        Intent view = new Intent(Intent.ACTION_VIEW, open).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        Intent view = inApp(ctx, open);
         PendingIntent tap = PendingIntent.getActivity(ctx, 0, view,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         int[] wordIds = {R.id.word1, R.id.word2, R.id.word3};
@@ -140,8 +146,7 @@ public class DailyWidget extends AppWidgetProvider {
                 v.setTextViewText(wordIds[k], wordLines[k]);
                 v.setViewVisibility(wordIds[k], words[k] == null ? android.view.View.GONE : android.view.View.VISIBLE);
                 if (words[k] != null) {
-                    Intent wi = new Intent(Intent.ACTION_VIEW, Uri.parse(SITE + "#/p/" + Uri.encode(words[k])))
-                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    Intent wi = inApp(ctx, Uri.parse(SITE + "#/p/" + Uri.encode(words[k])));
                     v.setOnClickPendingIntent(wordIds[k], PendingIntent.getActivity(ctx, 10 + k, wi,
                             PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
                 }

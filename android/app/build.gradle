@@ -43,3 +43,9 @@ android {
         targetCompatibility JavaVersion.VERSION_17
     }
 }
+
+dependencies {
+    // WebViewCompat.addDocumentStartJavaScript: the speech stand-in must be in
+    // place before the site's scripts run
+    implementation "androidx.webkit:webkit:1.11.0"
+}
