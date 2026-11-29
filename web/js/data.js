@@ -4,7 +4,12 @@ const cache = new Map();
 
 let VER = "";        // dataset hash from meta.json; keeps cached shards in step
 
+let FILES = null;    // every shard / index file the build wrote (meta.offline)
+
 function getJSON(path) {
+  // a shard or index the build never wrote (〇 々 live in U+30xx, which has
+  // no readings): answer empty instead of asking the server for a 404
+  if (FILES && /^(c|s)\//.test(path) && !FILES.has(path)) return Promise.resolve({});
   if (!cache.has(path)) {
     const url = BASE + path + (VER && path !== "meta.json" ? `?v=${VER}` : "");
     const p = fetch(url).then((r) => {
@@ -24,6 +29,7 @@ export async function init() {
   VER = meta.v || meta.built || "";
   const s2t = await getJSON("s2t.json");
   META = meta;
+  if (meta.offline?.length) FILES = new Set(meta.offline);
   COLS = meta.columns;
   COLIDX = Object.fromEntries(COLS.map((c, i) => [c.id, i]));
   S2T = s2t;

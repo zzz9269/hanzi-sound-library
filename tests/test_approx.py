@@ -118,9 +118,10 @@ def test_sandhi_hint_inapplicable():
 
 # ------------------------------------------------- MC division medials -----
 def test_mc_division_medials():
-    assert ak.mc_readable_syllable("見三東平") == "kyung"   # 三等 -j-
-    assert ak.mc_readable_syllable("心開四先平") == "sien"  # 四等 -i-
-    assert ak.mc_readable_syllable("心合一寒平") == "swan"  # 一等 unchanged
+    # spelled like the web app's IPA line: u "oo", a "ah" (father), i-glide "y"
+    assert ak.mc_readable_syllable("見三東平") == "kyoong"   # 三等 -j-
+    assert ak.mc_readable_syllable("心開四先平") == "syen"   # 四等 -i-
+    assert ak.mc_readable_syllable("心合一寒平") == "swahn"  # 一等 unchanged
 
 
 def test_jyutping_respelled_by_initial_and_final():
@@ -130,3 +131,31 @@ def test_jyutping_respelled_by_initial_and_final():
              "jyut6": "yüt˨˨", "ng5": "ng˩˧", "saa1 aa6": "sah˥˥ ah˨˨"}
     for jp, en in cases.items():
         assert ak.romanization_to_english(jp, "jyutping") == en
+
+
+def test_ipa_hint_glides_stops_and_affricates():
+    assert ak.ipa_to_english("pʰei̯˥") == "pay˥"       # not "payy"
+    assert ak.ipa_to_english("pʰai̯˥˩") == "pigh˥˩"    # not "pahy"
+    assert ak.ipa_to_english("tʃʰap˧˧") == "chahp˧˧"  # not "dshhahb"
+    assert ak.ipa_to_english("t͡sz̩˥˩") == "dz˥˩"       # not "dzz"
+    assert ak.ipa_to_english("mãu˦˦") == "mowⁿ˦˦"      # one nasal diphthong
+    assert ak.ipa_to_english("it˥") == "eet˥"          # final stop stays voiceless
+
+
+def test_romanisation_hint_fixes():
+    assert ak.romanization_to_english("zhan", "xiang").startswith("jahn")  # Changsha zh = tʃ
+    assert ak.romanization_to_english("jiou", "jin").startswith("jyoh")
+    assert ak.romanization_to_english("hoh", "teochew").startswith("hoh")   # -h glottal, not "hohh"
+
+
+def test_dotted_vowels_and_rounded_diphthongs():
+    # PFS ṳ is /ɨ/ (思 sṳ̂ ~ sɨ), BUC ṳ /y/, e̤ /ø/, o̤ /ɔ/ — not plain u / e / o
+    assert ak.romanization_to_english("sṳ̂", "pfs") == "sih˨˦"
+    assert ak.romanization_to_english("cṳ̆", "buc") == "tsew˥˥"
+    assert ak.romanization_to_english("sê̤ṳ", "buc") == "seui˨˦˨"
+    assert ak.romanization_to_english("dô̤i", "buc") == "doy˨˦˨"
+    # their IPA rows say the same (水 sɵy̯ like Jyutping eoi → "eui")
+    assert ak.ipa_to_english("sɵy̯˧˥") == "seui˧˥"
+    assert ak.ipa_to_english("søy˨˦˨") == "seui˨˦˨"
+    assert ak.ipa_to_english("tɔy˨˦˨") == "doy˨˦˨"
+    assert ak.ipa_to_english("sɨ˥") == "sih˥"

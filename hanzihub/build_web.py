@@ -34,6 +34,7 @@ import pandas as pd
 
 from . import appkit as ak
 from . import paths
+from .scrapers import is_pfs
 from .sources import unihan_readings, wiktionary_zhpron
 
 OUT = paths.ROOT / "web" / "data"
@@ -579,6 +580,8 @@ def build_entry(ch, bucket, zh, meta, rank, data, colidx, prov_conf, uh=None):
                 roms.append((a, ml))
         scheme = ROM_SCHEME.get(col)
         ds_roms = list(roms)                     # the dataset's own (pre-Wiktionary)
+        if rom_w and col == "Hakka":       # Sixian Pha̍k-fa-sṳ only (see scrapers.is_pfs)
+            rom_w = " / ".join(r for r in re.split(r"\s*[/,]\s*", rom_w) if is_pfs(r.strip()))
         if rom_w:
             roms = [(r.strip(), False) for r in rom_w.split(" / ") if r.strip()]
             # Cantonese changed tones (變音, "jip6-2") are word-bound: Wiktionary's
@@ -611,8 +614,11 @@ def build_entry(ch, bucket, zh, meta, rank, data, colidx, prov_conf, uh=None):
                 labels = {r: k for r, _, k in picked if k}
             if loc_ipa:
                 ipas = [_reading(ak.tones_to_chao(a, col), _ipa_en(col, a)) for a in loc_ipa]
+        # alternatives packed into one value: "hàng/hèn", Wu "chia˨˧,chi˨˧",
+        # Hakka "sái, chhí" (a space inside a part is a word, kept whole)
         roms = [(part, ml) for r, ml in roms
-                for part in (r.split("/") if "/" in r and " " not in r else [r]) if part]
+                for part in (re.split(r"\s*[/,，]\s*", r) if re.search(r"[,，]", r)
+                             else r.split("/") if "/" in r and " " not in r else [r]) if part]
         out = []
         for r, ml in roms:
             disp = r if col in KEEP_NATIVE_TONES else ak.wikt_rom_to_chao(r, scheme)

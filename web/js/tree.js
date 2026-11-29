@@ -10,7 +10,7 @@
 // they mark where branches part, not a language with recorded forms.
 // Japanese, Korean and Vietnamese readings are borrowings, drawn dashed.
 import * as D from "./data.js";
-import { mergeForms, tangReadings } from "./notation.js";
+import { mergeForms, tangReadings, hangulRR } from "./notation.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) =>
   ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -69,7 +69,7 @@ const NODES = [
   { id: "sj", name: "Sino-Japanese", han: "音読み", x: 4, parent: "lmc", cols: ["Japanese On"], fam: "loan", loan: true,
     era: "go-on 5–6th c. · kan-on 7–9th c.",
     about: "On'yomi were borrowed, not inherited, in layers: go-on (5th–6th c., from southern China) and kan-on (7th–9th c., from Tang Chang'an). Hence the dashed line." },
-  { id: "sk", name: "Sino-Korean", han: "漢字音", x: 4, parent: "lmc", cols: ["Korean (Hangul)", "Korean (romanized)"], fam: "loan", loan: true,
+  { id: "sk", name: "Sino-Korean", han: "漢字音", x: 4, parent: "lmc", cols: ["Korean (Hangul)"], fam: "loan", loan: true,
     era: "borrowed c. 8th–10th c.", about: "Sino-Korean readings, borrowed mainly from Late Middle Chinese." },
   { id: "sv", name: "Sino-Vietnamese", han: "漢越音", x: 4, parent: "lmc", cols: ["Vietnamese"], fam: "loan", loan: true,
     era: "borrowed c. 9th–10th c.", about: "Sino-Vietnamese readings, borrowed from Late Middle Chinese around the late Tang." },
@@ -222,10 +222,9 @@ function readings(e, node) {
     const rs = mergeForms(raw).map((r) => ({ ...r, t: r.form })).slice(0, c === "Japanese On" ? 3 : 2);
     if (rs.length) out.push({ tag: node.tags?.[i] || "", rs });
   });
-  if (node.id === "sk" && out.length === 2) {          // 천 (chen)
-    out[0].rs = out[0].rs.map((r, i) => ({ ...r, t: out[1].rs[i] ? `${r.t} (${out[1].rs[i].t})` : r.t }));
-    out.length = 1;
-  }
+  // 행 (haeng): romanized from the Hangul itself. Unihan's romanized list is
+  // in a different order (行 lists hayng before hang), so it can't be paired.
+  if (node.id === "sk") out.forEach((g) => { g.rs = g.rs.map((r) => ({ ...r, t: `${r.t} (${hangulRR(r.t)})` })); });
   return out;
 }
 

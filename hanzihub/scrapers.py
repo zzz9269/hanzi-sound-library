@@ -13,6 +13,7 @@ import json
 import logging
 import re
 import time
+import unicodedata
 import urllib.parse
 from io import StringIO
 from pathlib import Path
@@ -93,8 +94,9 @@ _ZHPRON_COL = {
     "m": "Mandarin", "c": "Cantonese", "g": "Gan", "j": "Jin",
     "mb": "Northern Min (Jian'ou)", "md": "Eastern Min (Fuzhou)",
     "mn": "Hokkien", "mn-t": "Teochew", "x": "Xiang",
-    "w": "Wu", "w-j": "Wu", "w-u": "Wu", "w-sh": "Wu",
 }
+# Wu ("w") and Hakka ("h") are parsed by _parse_wu / _parse_hakka: both pack
+# several places into one field, and the app shows one place for each.
 
 
 _HAN_RE = re.compile(r"[㐀-鿿]")
@@ -160,23 +162,60 @@ def _clean_zhpron(v):
     return " / ".join(out[:4])
 
 
+# A Pha̍k-fa-sṳ syllable never has Taiwan-pinyin tone marks or digits, never
+# starts with b- d- g- z- or a bare c-, and never ends in -b -d -g (but -ng is
+# fine). A few Wiktionary pages put Hailu spellings in the Sixian field.
+_NOT_PFS = re.compile(r"[ˊˋˇ˖⁺0-9]|^(?:b|d|g|z|q|x|rh|c(?!h))|(?:b|d|(?<!n)g)$")
+
+
+def is_pfs(form: str) -> bool:
+    bare = re.sub(r"[̀-ͯ]", "", unicodedata.normalize("NFD", form or ""))   # ńg → ng
+    return bool(bare) and not _NOT_PFS.search(bare)
+
+
 def _parse_hakka(hv):
     sub = {}
     for kv in hv.split(";"):
         if "=" in kv:
             k, val = kv.split("=", 1)
             sub[k.strip()] = val.strip()
+    # Sixian in Pha̍k-fa-sṳ only (the "pfs" key). The other keys are other
+    # places in other spellings (hrs = Hailu in Taiwan's official romanization,
+    # gd = Meixian with tone numbers); mixing them under one Pha̍k-fa-sṳ label
+    # gave 不 "put" and "bud" as if they were two readings.
     out = []
-    for key in ("pfs", "hrs", "gd", "ct"):  # Sixian, Hailu, … (first wins as primary)
-        if sub.get(key):
-            cleaned = "/".join(re.sub(r"^[a-z]+:", "", p).strip()
-                               for p in sub[key].split("/"))
-            if cleaned and cleaned not in out:
-                out.append(cleaned)
-    return " / ".join(out[:2])
+    for part in re.split(r"\s*[/,]\s*", sub.get("pfs", "")):
+        part = re.sub(r"^[a-z]+:", "", part).strip()    # n: / s: = north / south Sixian
+        if is_pfs(part) and part not in out:
+            out.append(part)
+    return " / ".join(out)
 
 
-@_disk_cached("readings")
+def _parse_wu(wv):
+    """Shanghai readings from Wiktionary's Wu field, which lists Wugniu per
+    place: ``sh,cm,hz:1shi;jd,sz:1si`` (sh = Shanghai, sz = Suzhou, jd =
+    Jiading …). The app's Wu column is Shanghai, so only groups whose place
+    list includes ``sh`` are kept. A value with no place codes is Shanghainese
+    (Module:wuu-pron assumes the same). Readings in a group are comma-separated."""
+    v = (wv or "").strip()
+    if not v or v in ("y", "n"):
+        return ""
+    if ":" not in v:
+        v = "sh:" + v
+    out = []
+    for group in v.split(";"):
+        locs, _, rd = group.partition(":")
+        if "sh" not in [p.strip() for p in locs.split(",")]:
+            continue
+        for r in rd.split(","):
+            r = r.split(">")[0].strip()
+            r = re.sub(r"(?<=[a-z])\d+$", "", r)     # 曠 "5khuaon5": the module reads the leading digit only
+            if r and "=" not in r and not _HAN_RE.search(r) and r not in out:
+                out.append(r)
+    return " / ".join(out[:4])
+
+
+@_disk_cached("readings2")      # 2: Hakka = Sixian only, Wu = Shanghai only
 def fetch_wiktionary_readings(char):
     """Live: parse a character's {{zh-pron}} template → {column: romanisation}
     for the Sinitic topolects (Mandarin pinyin, Cantonese jyutping, Hokkien POJ,
@@ -206,6 +245,10 @@ def fetch_wiktionary_readings(char):
         hk = _parse_hakka(params["h"])
         if hk:
             out["Hakka"] = hk
+    if params.get("w"):
+        wu = _parse_wu(params["w"])
+        if wu:
+            out["Wu"] = wu
     return out
 
 

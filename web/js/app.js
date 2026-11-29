@@ -578,6 +578,7 @@ const MIN_LANGS = new Set(["Hokkien", "Teochew"]);
 // (Mandarin from CC-CEDICT/pypinyin; Cantonese and Taiwanese Hokkien from
 // Wiktionary): 銀行 ngan4 hong4, 行長 hong4 zoeng2, 長大 zoeng2 daai6.
 const WORD_KEY = { Mandarin: "x", Cantonese: "xy", Hokkien: "xh" };
+const HIST_SYS = { "Middle Chinese (Baxter)": "mc", "Old Chinese (Zhengzhang)": "zz", "Old Chinese": "bs", "Proto-Min": "pm" };
 const nfc = (t) => (t || "").normalize("NFC").toLowerCase();
 
 /** First reading for a column at each position: [{ch, r, han, pos, poly, how}].
@@ -599,6 +600,9 @@ function perChar(list, ents, colId, { literary = false, overrides = null, base =
     const pos = `${base}${i}`;
     const o = overrides?.get(pos);
     if (o) { r = rs.find((x) => x.t === o) || { t: o }; how = "picked"; }
+    // reconstructions: the same sound-alike as the character page's IPA line
+    const sys = HIST_SYS[colId];
+    if (sys && r?.t) r = { ...r, e: N.analyse(N.splitNote(r.t).form, sys).respell.replace(/ · .*/, "") };
     return { ch, r, han: D.isHan(ch), pos, poly: !how && rs.length > 1, how, known: !!e };
   });
 }
@@ -875,7 +879,7 @@ async function poemsView(anth) {
     <div class="toolbar"><div class="seg" id="anth">${anths.map((a) => `<button data-a="${esc(a)}" class="${a === cur ? "on" : ""}"><span class="han">${esc(a)}</span></button>`).join("")}</div>
     <input class="input" id="poem-q" placeholder="Search title, author or a line: 李白, 静夜思…" style="max-width:320px" aria-label="Search poems">
     <select class="select" id="poem-author" style="max-width:220px" aria-label="Filter by author"></select>
-    <select class="select" id="poem-sort" style="max-width:180px" aria-label="Sort poems"><option value="">Book order</option><option value="author">By author</option><option value="title">By title</option></select></div>
+    <select class="select" id="poem-sort" style="max-width:230px" aria-label="Sort poems"><option value="">Book order</option><option value="author">Author, by stroke count</option><option value="title">Title, by stroke count</option></select></div>
     <div class="card poem-list" id="plist" style="margin-top:14px"></div>
     ${footer()}
   </div>`;
@@ -894,7 +898,11 @@ async function poemsView(anth) {
     const hit = (t) => keys.some((k) => unbracket(t).includes(k));
     let pool = poems.filter((p) => p.anthology === current && (!au.value || unbracket(p.author) === au.value)
       && (!keys.length || hit(p.title) || hit(p.author) || p.lines.some(hit)));
-    if (so.value) pool = [...pool].sort((a, b) => unbracket(a[so.value]).localeCompare(unbracket(b[so.value]), "zh-Hant"));
+    // Traditional-Chinese order is by stroke count (九 and 八 both have 2);
+    // poems by an unknown author (不詳, 佚名, 無名氏) go after the named ones
+    const unknown = (p) => so.value === "author" && /^(不詳|佚名|無名氏|闕名)$/.test(unbracket(p.author)) ? 1 : 0;
+    if (so.value) pool = [...pool].sort((a, b) => unknown(a) - unknown(b)
+      || unbracket(a[so.value]).localeCompare(unbracket(b[so.value]), "zh-Hant"));
     list.innerHTML = pool.length ? pool.slice(0, 400).map((p) => `<a class="poem-item" href="#/poem/${p.id}"><b>${tabooHTML(p.title)}</b><span>${tabooHTML(p.author)}</span><small>${tabooHTML(p.lines[0] || "")}</small></a>`).join("")
       : `<div class="empty">No poems match.</div>`;
   };
@@ -1161,6 +1169,9 @@ async function main() {
     ev.preventDefault(); $("#q").focus(); $("#q").select();
   });
   $("#q-clear").addEventListener("click", () => { $("#q").value = ""; $("#q-clear").hidden = true; $("#q").focus(); });
+  // "Skip to content" moves focus to the page; as a plain #view link the
+  // router would read it as an address and open the home page instead
+  $(".skip")?.addEventListener("click", (ev) => { ev.preventDefault(); view.focus(); });
   view.innerHTML = `<div class="loading"><span class="spinner"></span>Loading…</div>`;
   try { await D.init(); }
   catch {

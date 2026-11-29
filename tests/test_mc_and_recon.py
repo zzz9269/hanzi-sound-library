@@ -7,7 +7,7 @@ from hanzihub import reconstruct as rc
 
 # --------------------------------------------------- MC position (appkit) --
 def test_mc_readable_syllable():
-    assert ak.mc_readable_syllable("心合一寒平") == "swan"
+    assert ak.mc_readable_syllable("心合一寒平") == "swahn"
 
 
 def test_mc_breakdown_roles():
@@ -20,17 +20,17 @@ def test_mc_breakdown_roles():
 
 def test_explain_mc_position_mentions_tone():
     out = ak.explain_mc_position("心合一寒平")
-    assert "swan" in out and "level" in out
+    assert "swahn" in out and "level" in out
 
 
 def test_mc_readable_anchors_on_stored_reading():
-    # 汝 日開三魚上: the coarse rime table would reconstruct "nyyiuh", but the
+    # 汝 日開三魚上: the coarse rime table would reconstruct "nyihuh", but the
     # char's stored MC reading is ɲo² → the breakdown must agree with the chip.
-    assert ak.mc_readable_syllable("日開三魚上") == "nyyiuh"          # generic
-    assert ak.mc_readable_syllable("日開三魚上", "ɲo²") == "nyo"       # anchored
+    assert ak.mc_readable_syllable("日開三魚上") == "nyihuh"          # generic
+    assert ak.mc_readable_syllable("日開三魚上", "ɲo²") == "nyoh"      # anchored
     rows = dict(ak.mc_position_breakdown("日開三魚上", "ɲo²"))
-    assert "-o" in rows["魚"] and "-iuh" not in rows["魚"]
-    assert 'nyo' in ak.explain_mc_position("日開三魚上", "ɲo²")
+    assert "-oh" in rows["魚"] and "-ihuh" not in rows["魚"]
+    assert 'nyoh' in ak.explain_mc_position("日開三魚上", "ɲo²")
 
 
 def test_mc_readable_strips_tone_and_tiebars_no_leak():

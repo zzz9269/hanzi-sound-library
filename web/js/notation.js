@@ -64,6 +64,7 @@ const VOWELS = {
   "ɔ": ["aw", "aw as in “law”"],
   "ɑ": ["ah", "a far back in the mouth, as in “spa”"],
   "ʌ": ["uh", "u as in “cup”"],
+  "ɐ": ["uh", "a short, central “uh”, between the vowels of “cut” and “cat”"],
   "ɤ": ["uh", "an o said with unrounded lips, a back “uh”"],
   y: ["ü", "ee said with rounded lips (German ü)"],
   "ø": ["ö", "e said with rounded lips (German ö)"],
@@ -241,7 +242,8 @@ export function analyse(form, sys) {
 /** Glides after a vowel, said the English way: ahy → igh (high), ahw → ow
  *  (cow), ohy → oy (boy), ehy → ay (day), aw-ending ohw → oh. */
 function tidy(s) {
-  return s.replace(/ahy(?![aeiou])/g, "igh").replace(/ahw(?![aeiou])/g, "ow")
+  return s.replace(/yy+/g, "y")                    // -jie- (清 bjiek): one y-glide, not two
+    .replace(/ahy(?![aeiou])/g, "igh").replace(/ahw(?![aeiou])/g, "ow")
     .replace(/ohy(?![aeiou])/g, "oy").replace(/ehy(?![aeiou])/g, "ay").replace(/ohw(?![aeiou])/g, "oh")
     .replace(/eey(?![aeiou])/g, "ee").replace(/oow(?![aeiou])/g, "oo");   // -ij, -uw: the glide is the vowel
 }
@@ -349,3 +351,15 @@ function analyseTang(form) {
 }
 
 export const SYSTEM_NAME = { bs: "Baxter–Sagart", zz: "Zhengzhang", mc: "Middle Chinese (Baxter, IPA)", pm: "Proto-Min", tang: "Stimson (Tang)" };
+
+// Hangul syllable → Revised Romanization (single syllables, no assimilation),
+// as on the character page: 행 haeng, 금 geum, 김 gim.
+const RR_I = ["g", "kk", "n", "d", "tt", "r", "m", "b", "pp", "s", "ss", "", "j", "jj", "ch", "k", "t", "p", "h"];
+const RR_V = ["a", "ae", "ya", "yae", "eo", "e", "yeo", "ye", "o", "wa", "wae", "oe", "yo", "u", "wo", "we", "wi", "yu", "eu", "ui", "i"];
+const RR_F = ["", "k", "k", "k", "n", "n", "n", "t", "l", "k", "m", "l", "l", "l", "p", "l", "m", "p", "p", "t", "t", "ng", "t", "t", "k", "t", "p", "t"];
+export function hangulRR(s) {
+  return [...s].map((ch) => {
+    const c = ch.codePointAt(0) - 0xac00;
+    return c >= 0 && c < 11172 ? RR_I[Math.floor(c / 588)] + RR_V[Math.floor((c % 588) / 28)] + RR_F[c % 28] : ch;
+  }).join("");
+}

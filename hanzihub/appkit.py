@@ -804,13 +804,17 @@ _IPA_ENG = {
     "z": "z", "f": "f", "v": "v", "h": "h", "x": "h", "ɣ": "gh", "ɦ": "h", "χ": "h",
     "m": "m", "n": "n", "l": "l", "ɬ": "hl", "ɭ": "l", "ɾ": "r", "r": "r",
     "ɹ": "r", "j": "y", "ɥ": "yu", "w": "w", "ʋ": "v", "ʔ": "'",
-    "i": "ee", "y": "ew", "ɨ": "i", "ʉ": "u", "ɯ": "oo", "u": "oo",
+    # rounded-front diphthongs (Cantonese 水 sɵy, Fuzhou 事 søy, 中 tœyŋ):
+    # "eui", the respelling the Jyutping rows use for eoi
+    "ɵy": "eui", "øy": "eui", "œy": "eui",
+    "i": "ee", "y": "ew", "ɨ": "ih", "ʉ": "u", "ɯ": "oo", "u": "oo",
     "ɪ": "ih", "ʏ": "ew", "ʊ": "uu", "e": "ay", "ᴇ": "eh", "ø": "er", "ɘ": "uh",
     "ɵ": "er", "ɤ": "uh", "o": "oh", "ə": "uh", "ɛ": "eh", "œ": "er", "ɜ": "er",
     "ʌ": "uh", "ɔ": "aw", "æ": "a", "ɐ": "uh", "a": "ah", "ɑ": "ah", "ɒ": "aw",
     "ɿ": "rr", "ʅ": "rr", "ɚ": "er", "ɝ": "er",
     # affricate ligatures (= ts / dz / tʃ / dʒ / tɕ / dʑ) + retroflex affricates
     "ʈʂʰ": "chr", "ʈʂ": "jr", "ɖʐ": "jr",
+    "tʃʰ": "ch", "tʃ": "j", "dʒ": "j", "pfʰ": "pf", "pf": "pf",
     "ʦʰ": "ts", "ʧʰ": "ch", "ʨʰ": "ch",
     "ʦ": "dz", "ʣ": "dz", "ʧ": "ch", "ʤ": "j", "ʨ": "j", "ʥ": "j",
     # implosives, extra fricatives, alveolo-palatal nasal, retroflex r
@@ -876,7 +880,10 @@ def _fold_vowel_runs(r: str) -> str:
             run = r[i:j]
             if len(run) >= 2 and run not in _DIPH_KEEP:
                 nuc = max(range(len(run)), key=lambda k: _V_OPEN.get(run[k], 0))
-                run = "".join(run[k] if k == nuc else _glide_for(run[k])
+                # an off-glide after the nucleus is a plain y / w: the rounded
+                # "yu" glide only reads right before the vowel (ɔy → oy, not awyu)
+                run = "".join(run[k] if k == nuc else
+                              ("j" if k > nuc and run[k] in _GLIDE_ROUND else _glide_for(run[k]))
                               for k in range(len(run)))
             out.append(run); i = j
         else:
@@ -902,13 +909,69 @@ IPA_APPROX_COLS = {
 # (ʷ before a vowel) is left untouched so it still reads "kwah".
 _CODA_LABIAL = re.compile(r"([kɡgptbdŋmnʔ])ʷ(?=$|\s|[˥˦˧˨˩⁰¹²³⁴⁵⁶⁷⁸⁹0-9])")
 
+# A nasalised diphthong carries its tilde on one vowel or on each (mãu, tsʰĩũ).
+# A tilde inside the vowel run splits it, so the run is no longer read as one
+# diphthong ("mahⁿoo"). The vowel tildes of a syllable move to the end of its
+# last vowel run ("mauⁿ" → "mowⁿ"). A tilde on a consonant (Fuzhou l̃) stays.
+_ROUND_DIPH = re.compile("([ɵøœ]y)̯")
+
+
+def _after_vowel(r: str, i: int) -> bool:
+    """Is position ``i`` right after a vowel (skipping its marks and length)?"""
+    j = i - 1
+    while j >= 0 and (unicodedata.combining(r[j]) or r[j] in "ːˑ"):
+        j -= 1
+    return j >= 0 and r[j] in _V_BASE
+_FINAL_STOP = re.compile(r"([ptk])(?=$|\s|[˥˦˧˨˩⁰¹²³⁴⁵⁶⁷⁸⁹0-9])")
+_FINAL_STOP_MARK = {"p": "ᵖ", "t": "ᵗ", "k": "ᵏ"}     # mapped to p / t / k below
+
+_V_CLS = "".join(sorted(_V_BASE))
+_NASAL_ON_V = re.compile("([" + _V_CLS + "][̀-ͯ]*?)̃")
+_V_RUN_MARKED = re.compile("(?:[" + _V_CLS + "][̀-ͯ]*)+")
+_SYL_SEG = re.compile(r"[^\s˥˦˧˨˩0-9⁰¹²³⁴⁵⁶⁷⁸⁹]+")
+
+
+def _nasal_to_run_end(seg: str) -> str:
+    bare, n = _NASAL_ON_V.subn(r"\1", seg)
+    runs = list(_V_RUN_MARKED.finditer(bare)) if n else []
+    if not runs:
+        return seg
+    e = runs[-1].end()
+    return bare[:e] + "̃" + bare[e:]
+
+
+# Spelling clean-up, the same idea as notation.js tidy(): a vowel and its
+# off-glide read as one English diphthong ("ahy" → "igh", like Jyutping's
+# aai → igh), and letters doubled by neighbouring symbols collapse (an aspirate
+# h + a glottal-stop h; the buzzed vowel after dz / s / z).
+_ENG_TIDY = [(re.compile(p), b) for p, b in (
+    (r"yy+", "y"), (r"hh+", "h"), (r"zz+", "z"), (r"ⁿⁿ+", "ⁿ"),
+    (r"ahy(?![aeiou])", "igh"), (r"ahw(?![aeiou])", "ow"),
+    (r"awy(?![aeiou])", "oy"), (r"ohy(?![aeiou])", "oy"),
+    (r"ehy(?![aeiou])", "ay"), (r"ohw(?![aeiou])", "oh"),
+    (r"eey(?![aeiou])", "ee"), (r"oow(?![aeiou])", "oo"),
+    (r"uhw(?![aeiou])", "ow"), (r"uhy(?![aeiou])", "uy"),
+    (r"eew(?![aeiou])", "eeu"), (r"ayw(?![aeiou])", "ehw"),
+)]
+
+
+def tidy_english(s: str) -> str:
+    for rx, b in _ENG_TIDY:
+        s = rx.sub(b, s)
+    return s
+
 
 def ipa_to_english(reading: str) -> str:
     r = unicodedata.normalize("NFD", (reading or "").replace("[ML]", "").strip())
     # drop affricate tie bars so t͡s / t͡ɕ / ʈ͡ʂ match the ts / tɕ / ʈʂ keys
     r = r.replace("͡", "").replace("͜", "").replace("͠", "")
-    # any non-syllabic vowel (V + U+032F) is a glide → j / w / ɥ (not just i/y/u)
-    r = _NONSYL.sub(lambda m: _glide_for(m.group(1)), r)
+    r = _SYL_SEG.sub(lambda m: _nasal_to_run_end(m.group(0)), r)
+    # the rounded-front diphthongs keep their own respelling (水 sɵy̯ → "seui")
+    r = _ROUND_DIPH.sub(r"\1", r)
+    # any non-syllabic vowel (V + U+032F) is a glide → j / w / ɥ (not just i/y/u);
+    # after a vowel it is an off-glide, and a rounded one reads as plain y
+    r = _NONSYL.sub(lambda m: "j" if m.group(1) in _GLIDE_ROUND and _after_vowel(r, m.start())
+                    else _glide_for(m.group(1)), r)
     # drop the remaining combining marks (tone accents, length, syllabicity…),
     # keeping only the nasal tilde (mapped to ⁿ below). A tone accent sitting on
     # the nucleus would otherwise break a diphthong (ɑ̀u → "ah"+"oo" = "ahoo");
@@ -918,6 +981,10 @@ def ipa_to_english(reading: str) -> str:
     r = _fold_vowel_runs(r)
     # syllable-final /Cʷ/ → /ʷC/ so the off-glide reads before the coda stop
     r = _CODA_LABIAL.sub(lambda m: "ʷ" + m.group(1), r)
+    # a syllable-final stop is unreleased (p̚ t̚ k̚): keep it p / t / k. The
+    # b / d / g used for a plain onset read as a voiced English ending (一 it
+    # came out "eed"); the romanised rows already say "eet".
+    r = _FINAL_STOP.sub(lambda m: _FINAL_STOP_MARK[m.group(1)], r)
     out, i, L = [], 0, len(r)
     while i < L:
         if r[i] == " ":
@@ -931,7 +998,7 @@ def ipa_to_english(reading: str) -> str:
             if r[i].isascii() and r[i].isalpha():
                 out.append(r[i])
             i += 1
-    return "".join(out).strip()
+    return tidy_english("".join(out).strip())
 
 
 def ipa_approx_html(val: str) -> str:
@@ -951,15 +1018,28 @@ _ROM_ENG = {
     "oa": "wah", "oe": "er", "eo": "er", "eu": "ew", "au": "ow", "ao": "ow",
     "ai": "igh", "ei": "ay", "ou": "oh", "iu": "yoo", "ui": "wee",
     "ia": "yah", "ie": "yeh", "io": "yoh", "ua": "wah", "uo": "waw", "ue": "weh",
-    "aa": "ah", "oo": "oo", "ee": "ee",
-    # single letters (c/q/x/z follow the Peng'im / Changsha / Taiyuan values)
-    "c": "ts", "q": "ch", "x": "sh", "z": "ds", "j": "j", "v": "v",
+    "iou": "yoh", "iau": "yow", "uai": "wy", "uei": "way",   # Changsha / Taiyuan
+    "aa": "ah", "oo": "oo", "ee": "ee", "ii": "ih",          # Nanchang ii = ɨ
+    # single letters (c/q/x/z follow the Peng'im / Changsha / Taiyuan values);
+    # Changsha zh = tʃ, a plain (unaspirated) ch
+    "c": "ts", "q": "ch", "x": "sh", "z": "dz", "zh": "j", "j": "j", "v": "v",
     "a": "ah", "e": "eh", "i": "ee", "o": "oh", "u": "oo", "y": "ew",
     "b": "b", "d": "d", "f": "f", "g": "g", "h": "h", "k": "k", "l": "l",
     "m": "m", "n": "n", "p": "p", "r": "r", "s": "s", "t": "t", "w": "w",
     "ⁿ": "n", "ŋ": "ng", "ʔ": "", "'": "",
+    # the dotted-below vowels, after _DOT_BELOW turns them into IPA letters
+    "ɨ": "ih", "ü": "ew", "ø": "er", "ɔ": "aw", "ɛ": "eh",
+    "øü": "eui", "ɔi": "oy",                       # BUC e̤ṳ /øy/, o̤i /ɔy/
 }
 _ROM_KEYS = sorted(_ROM_ENG, key=len, reverse=True)
+
+# Pha̍k-fa-sṳ and Bàng-uâ-cê write extra vowels with two dots below (U+0324).
+# Stripped like a tone accent they read as the plain vowel (PFS sṳ /sɨ/ came out
+# "soo", BUC cṳ /tsy/ "tsoo"), so each becomes its IPA vowel first.
+_DOT_BELOW = {          # keys are NFD: the vowel + U+0324
+    "pfs": (("ṳ", "ɨ"),),
+    "buc": (("ṳ", "ü"), ("e̤", "ø"), ("o̤", "ɔ"), ("a̤", "ɛ")),
+}
 
 # Wugniu (Wu) is identified by a LEADING tone digit and clashes with the
 # scheme-agnostic defaults on a few letters: final ``-q`` is the entering-tone
@@ -968,6 +1048,44 @@ _ROM_KEYS = sorted(_ROM_ENG, key=len, reverse=True)
 # ``_ROM_ENG`` only when a Wugniu leading tone was found.
 _WUGNIU_ENG = {"gh": "h", "q": "", "y": "y"}
 _WUGNIU_KEYS = sorted(_WUGNIU_ENG, key=len, reverse=True)
+
+# Wugniu (Shanghai) → IPA, from Wiktionary's Module:wuu-pron (initials) and
+# Module:wuu-pron/data (the "sh" finals). The ≈ for a Wugniu reading is made
+# from this IPA, so it reads the same as the ≈ on the Wu column's IPA row.
+_WU_INI = {"p": "p", "ph": "pʰ", "b": "b", "m": "m", "f": "f", "v": "v",
+           "t": "t", "th": "tʰ", "d": "d", "n": "n", "l": "l",
+           "ts": "ts", "tsh": "tsʰ", "s": "s", "z": "z", "dz": "dz",
+           "c": "tɕ", "ch": "tɕʰ", "j": "dʑ", "gn": "ȵ", "sh": "ɕ", "zh": "ʑ",
+           "k": "k", "kh": "kʰ", "g": "ɡ", "ng": "ŋ", "h": "h", "gh": "ɦ", "": ""}
+_WU_FIN = {"a": "a", "o": "o", "au": "ɔ", "eu": "ɤ", "e": "e", "oe": "ø",
+           "i": "i", "ia": "ia", "io": "io", "iau": "iɔ", "ieu": "iɤ", "ie": "ie",
+           "u": "u", "ua": "ua", "ue": "ue", "uoe": "uø", "iu": "y", "ioe": "yø",
+           "an": "ã", "aon": "ɑ̃", "en": "ən", "on": "oŋ",
+           "aq": "aʔ", "oq": "oʔ", "eq": "əʔ",
+           "ian": "iã", "iaon": "iɑ̃", "in": "in", "ion": "ioŋ",
+           "iaq": "iaʔ", "ioq": "ioʔ", "iq": "iɪʔ",
+           "uan": "uã", "uaon": "uɑ̃", "uen": "uən", "uaq": "uaʔ", "ueq": "uəʔ",
+           "iun": "yn", "iuq": "yɪʔ", "er": "əl",
+           "y": "z̩"}      # the buzzed vowel of 思 sy (the module writes ɹ̩; the IPA rows z̩)
+_WU_SYLLABIC = {"m": "m̩", "n": "n̩", "ng": "ŋ̍"}
+_WU_SYL_RE = re.compile(r"^([td]?[pbmfvtdnlszcjghk][hng]?)(.+)$")
+
+
+def wugniu_to_ipa(syl: str) -> str:
+    """One toneless Shanghai Wugniu syllable → IPA, or ``""`` if it does not
+    parse. ``y-`` / ``w-`` spell the i / u glides of a low-tone syllable
+    (Module:wuu-pron writes them ɦi / ɦu). The breathy ɦ is left out here, so
+    the English hint reads 6wa as "wah", not "hwah"."""
+    s = (syl or "").strip().lower()
+    s = re.sub(r"^yi?", "i", s)
+    s = re.sub(r"^wu?", "u", s)
+    if s in _WU_SYLLABIC:
+        return _WU_SYLLABIC[s]
+    m = _WU_SYL_RE.match(s)
+    for ini, fin in ([(m.group(1), m.group(2))] if m else []) + [("", s)]:
+        if ini in _WU_INI and fin in _WU_FIN:
+            return _WU_INI[ini] + _WU_FIN[fin]
+    return ""
 _SUP = {"0": "⁰", "1": "¹", "2": "²", "3": "³", "4": "⁴",
         "5": "⁵", "6": "⁶", "7": "⁷", "8": "⁸", "9": "⁹"}
 
@@ -1023,9 +1141,11 @@ _TONE_CONTOUR = {
     # Teochew Peng'im — Chaozhou
     "teochew": {"1": "33", "2": "52", "3": "213", "4": "2",
                 "5": "55", "6": "35", "7": "11", "8": "4"},
-    # Wu Wugniu — Shanghai (陰上/陰去 merge → 34; 陽平/陽上/陽去 merge → 23)
-    "wugniu":  {"1": "53", "2": "34", "3": "34", "4": "5",
-                "5": "23", "6": "23", "7": "23", "8": "12"},
+    # Wu Wugniu — Shanghai, per Wiktionary's Module:wuu-pron/data: 1 陰平 53,
+    # 5 陰去 34, 6 陽去 23, 7 陰入 55, 8 陽入 12; 0 = toneless. Shanghai merged
+    # 陰上 into 陰去 and 陽平/陽上 into 陽去, so 2/3/4 fold into those.
+    "wugniu":  {"0": "", "1": "53", "2": "23", "3": "34", "4": "23",
+                "5": "34", "6": "23", "7": "55", "8": "12"},
     # Cantonese Jyutping — Guangzhou/Hong Kong citation values. Checked (入聲)
     # syllables reuse digits 1/3/6, whose level contours are already correct.
     "jyutping": {"1": "55", "2": "35", "3": "33",
@@ -1145,6 +1265,8 @@ def wikt_rom_to_chao(rom: str, scheme: str | None) -> str:
     def one(syl: str) -> str:
         m = re.match(r"^(\d+)(.+)$", syl)
         if m and scheme == "wugniu":
+            if m.group(1) == "0":                 # toneless: just the syllable
+                return m.group(2)
             chao = contour_to_chao(table.get(m.group(1), ""))
             return (m.group(2) + chao) if chao else syl
         m = re.search(r"(\d+)$", syl)
@@ -2366,11 +2488,16 @@ def romanization_to_english(reading: str, scheme: str | None = None) -> str:
         tone, s = mtail.group(1), s[:mtail.start()]
     elif scheme in _TONE_DIACRITIC:
         tone = _diacritic_tone(s, scheme)
-    s = "".join(c for c in unicodedata.normalize("NFD", s)
-                if not unicodedata.combining(c)).lower()
+    s = unicodedata.normalize("NFD", s)
+    for a, b in _DOT_BELOW.get(scheme, ()):
+        s = s.replace(a, b)
+    s = "".join(c for c in s if not unicodedata.combining(c)).lower()
     out, i, L = [], 0, len(s)
     if scheme == "jyutping" and (jp := _jyutping_english(s)):
         out, L = [jp], 0
+    if wugniu and all(ipa := [wugniu_to_ipa(w) for w in s.split()]) and ipa:
+        # the -q glottal stop stays silent, like POJ / Peng'im -h on their rows
+        out, L = [ipa_to_english(" ".join(ipa).replace("ʔ", ""))], 0
     while i < L:
         if wugniu and (k := next((w for w in _WUGNIU_KEYS if s.startswith(w, i)), "")):
             out.append(_WUGNIU_ENG[k]); i += len(k); continue
@@ -2389,7 +2516,7 @@ def romanization_to_english(reading: str, scheme: str | None = None) -> str:
         tail = contour_to_chao(mapped) or "".join(_SUP.get(d, "") for d in mapped)
     else:
         tail = "".join(_SUP.get(d, "") for d in tone)
-    return "".join(out) + tail
+    return tidy_english("".join(out)) + tail
 
 
 def rom_approx_html(rom: str, scheme: str | None = None) -> str:
@@ -2629,32 +2756,110 @@ MC_RIMES = {
 }
 
 
-# IPA → readable spelling for the MC reconstruction (no b/d/g remapping — keep
-# the actual stops; just spell out symbols a newbie can't read). Longest-match,
-# single pass, so a generated letter (e.g. tɕ→"j") is not re-scanned (j→"y").
-_MC_READ = {"tɕʰ": "ch", "tʂʰ": "chr", "ʈʰ": "tr", "tɕ": "j", "tʂ": "jr",
-            "dʑ": "j", "dʐ": "jr", "ʈ": "tr", "ɖ": "dr", "ɕ": "sh", "ʑ": "zh",
-            "ʂ": "sh", "ʐ": "r", "ɣ": "gh", "ɦ": "h", "x": "h", "ŋ": "ng", "ɲ": "ny",
-            "ʔ": "'", "ɐ": "a", "ʌ": "u", "ɨ": "i", "ə": "uh", "j": "y",
-            # vowels/modifiers that appear in the stored MC (Baxter) IPA readings
-            # (and some coarse rime finals) — spelled so nothing raw leaks through.
-            "ɳ": "nr", "ɛ": "eh", "æ": "a", "ʰ": "h", "ʷ": "w",
-            "ɔ": "aw", "ɑ": "a", "ɡ": "g"}
-_MC_READ_KEYS = sorted(_MC_READ, key=len, reverse=True)
+# IPA → English-ish respelling of a Middle Chinese syllable. This mirrors the
+# rules the web app uses for the IPA line (web/js/notation.js, system "mc"), so
+# the position note's "sounded roughly like" and the IPA row's ≈ agree:
+# a "ah" (father), æ "a" (cat), o "oh", i "ee", u "oo", aspiration "h",
+# curled-back dr / tr / shr / chr, glides y / w, -aj "igh", -aw "ow".
+_MCR_CONS = {"p": "p", "t": "t", "k": "k", "b": "b", "d": "d", "g": "g", "ɡ": "g",
+             "q": "k", "ɢ": "g", "c": "ky", "ʔ": "'", "s": "s", "z": "z", "h": "h",
+             "x": "kh", "χ": "kh", "ɣ": "gh", "ɦ": "h", "ɕ": "sh", "ʑ": "zh",
+             "ʂ": "shr", "ʐ": "zhr", "ʈ": "tr", "ɖ": "dr", "ɳ": "n", "m": "m",
+             "n": "n", "ŋ": "ng", "ɲ": "ny", "ȵ": "ny", "l": "l", "r": "r",
+             "j": "y", "w": "w"}
+_MCR_AFF = {"ts": "ts", "dz": "dz", "tɕ": "ch", "dʑ": "j", "tʂ": "chr", "dʐ": "jr"}
+_MCR_V = {"i": "ee", "u": "oo", "e": "e", "o": "oh", "a": "ah", "ə": "uh",
+          "ɨ": "ih", "ɯ": "uh", "æ": "a", "ɛ": "eh", "ɔ": "aw", "ɑ": "ah",
+          "ʌ": "uh", "ɐ": "uh", "ɤ": "uh", "y": "ü", "ø": "ö"}
+_MCR_SUP = set("¹²³⁴⁵⁶⁷⁸0123456789")
+_MCR_NONSYL = "̯"
+
+
+def _mcr_tokens(s: str) -> list[str]:
+    s = unicodedata.normalize("NFD", s).replace("͡", "").replace("͜", "")
+    toks, i = [], 0
+    while i < len(s):
+        two = s[i:i + 2]
+        if two in _MCR_AFF:
+            base, i = two, i + 2
+        else:
+            base, i = s[i], i + 1
+        while i < len(s) and "̀" <= s[i] <= "ͯ":
+            base += s[i]
+            i += 1
+        toks.append(base)
+    return toks
+
+
+def _mcr_tidy(s: str) -> str:
+    s = re.sub(r"yy+", "y", s)            # -jie- (清 bjiek): one y-glide, not two
+    for a, b in (("ahy", "igh"), ("ahw", "ow"), ("ohy", "oy"), ("ehy", "ay"),
+                 ("ohw", "oh"), ("eey", "ee"), ("oow", "oo")):
+        s = re.sub(a + r"(?![aeiou])", b, s)
+    return s
 
 
 def _mc_readable(syl: str) -> str:
-    # labialised coda (鍾 -oŋʷ, 燭 -okʷ): the rounding is heard before the
-    # coda, as in Baxter's spelling lyowng / lyowk, not "lyongw"
-    syl = _CODA_LABIAL.sub(lambda m: "ʷ" + m.group(1), syl)
-    out, i, L = [], 0, len(syl)
-    while i < L:
-        for k in _MC_READ_KEYS:
-            if syl.startswith(k, i):
-                out.append(_MC_READ[k]); i += len(k); break
+    """Respell one Middle Chinese IPA syllable (no tone) for an English reader."""
+    toks = _mcr_tokens(syl)
+    out, saw_v = "", False
+
+    def at_end(i):
+        n = toks[i + 1] if i + 1 < len(toks) else ""
+        return not n or n == "-" or n in _MCR_SUP
+
+    def is_v(t):
+        return bool(t) and t[0] in _MCR_V and _MCR_NONSYL not in t
+
+    for i, tk in enumerate(toks):
+        b = tk[0]
+        if tk in _MCR_SUP:
+            continue
+        if tk == "ʰ":                     # s + h would read as English "sh"
+            if not re.search(r"(^|[^t])s$", out):
+                out += "h"
+            continue
+        if tk == "ʷ":                     # rounded coda -ŋʷ / -kʷ: heard as -wng / -wk
+            if saw_v and at_end(i) and re.search(r"(ng|k)$", out):
+                if not re.search(r"(oo|oh)(ng|k)$", out):
+                    out = re.sub(r"(ng|k)$", r"w\1", out)
+            else:
+                out += "w"
+            continue
+        if tk == "ʲ":
+            out += "y"
+            continue
+        if tk in _MCR_AFF:
+            out += _MCR_AFF[tk]
+            continue
+        if b in _MCR_V and _MCR_NONSYL not in tk:
+            if b in "iu":                 # i / u next to another vowel is a glide
+                nx = toks[i + 1] if i + 1 < len(toks) else ""
+                pv = toks[i - 1] if i else ""
+                if (is_v(nx) and nx[0] != b) or (is_v(pv) and pv[0] != b and pv[0] not in "iu"):
+                    out += "y" if b == "i" else "w"
+                    continue
+            saw_v = True
+            r = _MCR_V[b]
+            out += "eh" if r == "e" and at_end(i) else r
+            continue
+        if b in _MCR_V:                   # marked non-syllabic: a glide
+            out += "y" if b == "i" else "w" if b == "u" else _MCR_V[b]
+            continue
+        c = _MCR_CONS.get(b)
+        if c is None:
+            out += b if b.strip() else ""
+            continue
+        final = at_end(i) and saw_v
+        if final and b in "ptk":
+            out += b
+        elif final and b == "j":
+            out += "y"
+        elif final and b == "w":
+            out += "w"
         else:
-            out.append(syl[i]); i += 1
-    return "".join(out)
+            out += c
+    return _mcr_tidy(out.strip("-"))
 
 
 def _mc_syllable_ipa(p: dict) -> str:
@@ -2784,6 +2989,16 @@ _MC_CODA_NOTE = {"ng": "an -ng nasal", "n": "an -n", "m": "an -m",
                  "y": "an -i off-glide", "w": "a -u off-glide"}
 
 
+def _mc_coda_note_ipa(syl: str) -> str:
+    """What the syllable ends in, read from the IPA (-ŋʷ is still -ng)."""
+    t = unicodedata.normalize("NFD", syl or "").rstrip("ʷ").rstrip("".join(_MCR_SUP))
+    for ipa, key in (("ŋ", "ng"), ("n", "n"), ("m", "m"), ("p", "p"), ("t", "t"),
+                     ("k", "k"), ("j", "y"), ("w", "w")):
+        if t.endswith(ipa):
+            return _MC_CODA_NOTE[key]
+    return "no consonant — an open vowel"
+
+
 def _mc_coda_note(tail: str) -> str:
     for e in ("ng", "p", "t", "k", "n", "m", "y", "w"):
         if tail.endswith(e):
@@ -2810,6 +3025,7 @@ def mc_position_breakdown(code: str, mc_ipa: str = ""):
         return []
     syl = _mc_reading_syllable(mc_ipa) or _mc_syllable_ipa(p)
     onset, med, tail = _mc_segments(_mc_readable(syl) if syl else "")
+    coda_ipa = syl
     rows = []
     if p["initial"]:
         hint = MC_INITIAL_HINT.get(p["initial"])
@@ -2835,6 +3051,7 @@ def mc_position_breakdown(code: str, mc_ipa: str = ""):
         if not tail:                     # no stored reading → coarse rime table
             fin = MC_RIMES.get(p["rime"])
             _, _, tail = _mc_segments(_mc_readable(fin) if fin else "")
+            coda_ipa = fin or ""
         split = _GY_SPLIT.get(p["rime"])
         gy = ""
         if split and (p["hu"] == "合" or (labial and split[2])):
@@ -2845,7 +3062,7 @@ def mc_position_breakdown(code: str, mc_ipa: str = ""):
                   f"the older Qieyun, which kept them together")
         if tail:
             rows.append((p["rime"], f"the rhyme — the core vowel + ending “-{tail}” "
-                                    f"({_mc_coda_note(tail)}){gy}"))
+                                    f"({_mc_coda_note_ipa(coda_ipa) if coda_ipa else _mc_coda_note(tail)}){gy}"))
         else:
             rows.append((p["rime"], f"the rhyme — the core vowel + ending{gy}"))
     if p["tone"]:

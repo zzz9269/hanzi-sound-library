@@ -63,7 +63,7 @@ def parse_zhpron(wikitext: str) -> dict:
     their place codes and vernacular/literary notes) so the web build can
     pick Taiwanese Hokkien and Swatow Teochew readings."""
     from ..scrapers import (_HTML_COMMENT_RE, _ZHPRON_COL, _clean_zhpron,
-                            _parse_hakka, _split_top_pipes)
+                            _parse_hakka, _parse_wu, _split_top_pipes)
     text = _HTML_COMMENT_RE.sub("", wikitext or "")
     out: dict = {}
     raw_min = []
@@ -85,6 +85,10 @@ def parse_zhpron(wikitext: str) -> dict:
             hk = _parse_hakka(params["h"])
             if hk:
                 found["Hakka"] = hk
+        if params.get("w"):
+            wu = _parse_wu(params["w"])
+            if wu:
+                found["Wu"] = wu
         for col, val in found.items():
             have = out[col].split(" / ") if col in out else []
             have += [r for r in val.split(" / ") if r not in have]
