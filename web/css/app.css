@@ -665,3 +665,7 @@ a.dx-t:hover { color: var(--accent); }
 .dx-r { font: 13.5px var(--font-ipa); color: var(--accent); }
 .dx-e { font-size: 13.5px; color: var(--muted); }
 .dcredit { font-size: 12px; color: var(--muted); margin-top: 18px; }
+
+/* dictionary offline downloads (Saved → Settings) */
+#dict-off .dict-off-row .txt b .han { font-weight: 500; color: var(--muted); margin-left: 4px; }
+.dict-off { font-size: 13px; margin: 2px 4px 10px; }

@@ -1000,6 +1000,8 @@ async function savedView() {
       <div class="setting"><div class="txt"><b>Use offline</b><span id="off-txt">Save every reading on this device (about ${Math.round((D.meta().offlineBytes || 0) / 1e6)} MB) so lookups work with no connection. Audio and Wiktionary still need the internet.</span></div>
         <span class="row-flex" style="gap:6px;flex:none"><button class="btn" id="off-btn" ${navigator.serviceWorker?.controller ? "" : "disabled"}>Download</button>
         <button class="btn ghost" id="off-rm" hidden>Remove</button></span></div>
+      <div class="setting" style="display:block"><div class="txt"><b>Dictionary offline</b><span>Download a language to look its words up with no connection. Each is a one-off download; it's kept until the dictionary itself changes.</span></div></div>
+      <div id="dict-off"></div>
     </div></section>
 
     <section class="section"><div class="section-head"><h2>About</h2></div>
@@ -1032,6 +1034,7 @@ async function savedView() {
     offBtn.disabled = true; offBtn.textContent = "Starting…";
     sw.postMessage({ type: "prefetch", urls: D.offlineUrls() });
   };
+  dictOfflineUI();
   $("#export-btn").onclick = () => {
     const blob = new Blob([JSON.stringify({ app: "hanzi-sound-library", saved: saved(), savedPoems: savedPoems(), savedWords: savedWords(), recent: recent() }, null, 1)], { type: "application/json" });
     const a = document.createElement("a");
@@ -1130,7 +1133,8 @@ const savedWords = () => D.store.get("savedWords", []);
 let dictTimer = 0, dictSeq = 0;
 
 async function dictReady() {
-  try { await X.init(D.meta().v); } catch { /* offline: reported below */ }
+  X.setDownloaded((l) => offDict()[l] === (D.meta().dictV || D.meta().v));
+  try { await X.init(D.meta().dictV || D.meta().v); } catch { /* offline: reported below */ }
   return X.available();
 }
 
@@ -1146,16 +1150,18 @@ async function dictResults(q, out) {
   if (!q.trim()) { out.innerHTML = dictHint(); return; }
   out.innerHTML = `<div class="loading"><span class="spinner"></span>Searching…</div>`;
   const filt = settings.dictLang || "all";
-  let refs = await X.search(q, { limit: 120 });
-  if (filt !== "all") refs = refs.filter((r) => r.startsWith(filt));
-  refs = refs.slice(0, 60);
+  const refs = await X.search(q, { limit: 60, langs: filt === "all" ? null : [filt] });
   const sums = await X.summaries(refs);
   if (seq !== dictSeq) return;                       // a newer keystroke won
-  if (!refs.length) { out.innerHTML = `<div class="empty"><span class="han">無</span>No entries for “${esc(q)}”.</div>`; return; }
+  // offline, with some languages not downloaded: say so rather than imply
+  // the word isn't in the dictionary
+  const miss = X.status.offlineMiss || sums.some((x) => !x);
+  const offNote = miss ? `<p class="muted dict-off">You're offline: only languages downloaded in Saved → Settings are searched.</p>` : "";
+  if (!refs.length) { out.innerHTML = offNote || `<div class="empty"><span class="han">無</span>No entries for “${esc(q)}”.</div>`; return; }
   // one section per language, in the order the first hit of each appears
   const groups = new Map();
   refs.forEach((r, i) => { const l = r.slice(0, 2); if (!groups.has(l)) groups.set(l, []); groups.get(l).push(resultHTML(r, sums[i])); });
-  out.innerHTML = [...groups].map(([l, items]) => groups.size > 1
+  out.innerHTML = offNote + [...groups].map(([l, items]) => groups.size > 1
     ? `<section class="section"><div class="section-head"><h2>${esc(X.LANG[l].name)}</h2><span class="han">${esc(X.LANG[l].native)}</span></div><div class="results">${items.join("")}</div></section>`
     : `<div class="results">${items.join("")}</div>`).join("");
 }
@@ -1225,7 +1231,12 @@ function blockHTML(b, lang, ownForms = false) {
 async function wordView(ref) {
   view.innerHTML = `<div class="loading"><span class="spinner"></span>Loading…</div>`;
   if (!(await dictReady())) throw new Error("dictionary unavailable");
+  X.status.offlineMiss = false;
   const e = await X.entry(ref);
+  if (!e && X.status.offlineMiss) {
+    view.innerHTML = `<div class="empty"><span class="han">斷</span>You're offline and this language isn't downloaded.<br><a class="btn" style="margin-top:14px" href="#/saved">Download it in Saved</a></div>`;
+    return;
+  }
   if (!e) { notFound(`w/${ref}`); return; }
   const lang = e.lang;
   document.title = `${e.h} · Dictionary · 漢字音庫`;
@@ -1287,6 +1298,59 @@ async function wordView(ref) {
     $("#dsave span").textContent = on ? "Saved" : "Save";
     toast(on ? "Saved" : "Removed from Saved");
   };
+}
+
+// "Dictionary offline": one download per language. The service worker caches
+// every file; offlineDict remembers which languages are complete, for which
+// dictionary version (meta.dictV).
+const offDict = () => D.store.get("offlineDict", {});
+
+async function dictOfflineUI() {
+  const box = $("#dict-off");
+  if (!box) return;
+  const sw = navigator.serviceWorker?.controller;
+  if (!(await dictReady())) { box.innerHTML = `<p class="muted" style="margin:0 16px 12px">The dictionary needs a connection to set up.</p>`; return; }
+  const dv = D.meta().dictV || D.meta().v, have = offDict();
+  box.innerHTML = Object.entries(X.meta().langs).map(([l, info]) => {
+    const state = have[l] === dv ? "done" : have[l] ? "old" : "";
+    return `<div class="setting dict-off-row"><div class="txt"><b>${esc(X.LANG[l].name)} <span class="han">${esc(X.LANG[l].native)}</span></b>
+      <span>${info.count.toLocaleString()} words · about ${Math.max(1, Math.round(info.bytes / 1e6))} MB</span></div>
+      <span class="row-flex" style="gap:6px;flex:none">
+        <button class="btn" data-dget="${l}" ${sw ? "" : "disabled"}>${state === "done" ? "Downloaded ✓" : state === "old" ? "Update" : "Download"}</button>
+        <button class="btn ghost" data-drm="${l}" ${state ? "" : "hidden"}>Remove</button></span></div>`;
+  }).join("");
+  if (!sw) box.querySelectorAll("[data-dget]").forEach((b) => { b.title = "Available in the installed app (or after one reload)"; });
+  box.querySelectorAll("[data-dget]").forEach((b) => b.addEventListener("click", async () => {
+    const l = b.dataset.dget, sw2 = navigator.serviceWorker?.controller;
+    if (!sw2 || offDict()[l] === dv) return;
+    b.disabled = true; b.textContent = "Starting…";
+    const urls = await X.offlineUrls(l);
+    if (!urls.length) { b.disabled = false; b.textContent = "Download"; toast("Couldn't list the files. Check your connection."); return; }
+    sw2.postMessage({ type: "prefetch", id: `dict-${l}`, urls });
+  }));
+  box.querySelectorAll("[data-drm]").forEach((b) => b.addEventListener("click", () => {
+    const l = b.dataset.drm;
+    navigator.serviceWorker?.controller?.postMessage({ type: "clear-offline", prefixes: [`data/d/${l}/`, `data/x/${l}/`, `data/x1/${l}/`] });
+    const h = offDict(); delete h[l]; D.store.set("offlineDict", h);
+    toast(`${X.LANG[l].name} removed from this device`);
+    dictOfflineUI();
+  }));
+}
+
+function dictProgress(m) {
+  const l = m.id.slice(5);
+  const b = $(`[data-dget="${l}"]`);
+  if (m.done < m.total) { if (b) { b.disabled = true; b.textContent = `${Math.floor((m.done / m.total) * 100)}%`; } return; }
+  if (m.failed) {
+    // some files didn't arrive: not marked as downloaded, so search never
+    // treats a missing file as an empty one
+    toast(`${m.failed} files didn't download. Tap Download again to finish.`);
+    if (b) { b.disabled = false; b.textContent = "Resume"; }
+    return;
+  }
+  const h = offDict(); h[l] = D.meta().dictV || D.meta().v; D.store.set("offlineDict", h);
+  toast(`${X.LANG[l]?.name || l} dictionary saved for offline use`);
+  dictOfflineUI();
 }
 
 // ------------------------------------------------------------------ router --
@@ -1382,6 +1446,7 @@ async function main() {
     navigator.serviceWorker.addEventListener("message", (ev) => {
       const m = ev.data || {};
       if (m.type !== "prefetch-progress") return;
+      if (m.id?.startsWith("dict-")) { dictProgress(m); return; }
       const b = $("#off-btn");
       const finished = m.done >= m.total;
       if (finished) { D.store.set("offlineV", D.meta().v); toast("Every reading is saved for offline use"); }

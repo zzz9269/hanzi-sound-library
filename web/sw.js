@@ -29,13 +29,18 @@ self.addEventListener("activate", (ev) => {
   })());
 });
 
-let dataVersion = null;
-async function purgeOldData(v) {
-  if (v === dataVersion) return;
-  dataVersion = v;
+// The dictionary (data/d, x, x1, dict*.json) is versioned apart from the
+// readings, so a new build of one never throws away the other's download.
+const isDict = (rel) => /^data\/(d|x|x1)\/|^data\/dict/.test(rel);
+const relOf = (url) => new URL(url).pathname.slice(new URL(self.registration.scope).pathname.length);
+const dataVersion = {};
+async function purgeOldData(v, dict) {
+  const fam = dict ? "dict" : "main";
+  if (v === dataVersion[fam]) return;
+  dataVersion[fam] = v;
   const c = await caches.open(DATA);
   for (const req of await c.keys()) {
-    if (new URL(req.url).searchParams.get("v") !== v) await c.delete(req);
+    if (isDict(relOf(req.url)) === dict && new URL(req.url).searchParams.get("v") !== v) await c.delete(req);
   }
 }
 
@@ -79,7 +84,7 @@ self.addEventListener("fetch", (ev) => {
     if (rel === "data/meta.json") { ev.respondWith(networkFirst(DATA, req)); return; }
     if (rel.startsWith("data/")) {
       const v = url.searchParams.get("v");
-      if (v) ev.waitUntil(purgeOldData(v));
+      if (v) ev.waitUntil(purgeOldData(v, isDict(rel)));
       ev.respondWith(cacheFirst(DATA, req));
       return;
     }
@@ -98,13 +103,24 @@ self.addEventListener("fetch", (ev) => {
 // "Use offline": the page posts the list of data files; cache what's missing.
 self.addEventListener("message", (ev) => {
   const msg = ev.data || {};
-  if (msg.type === "clear-offline") { ev.waitUntil(caches.delete(DATA)); return; }
+  if (msg.type === "clear-offline") {
+    // prefixes: only those files (one dictionary language); otherwise the
+    // readings download, leaving downloaded dictionaries alone
+    ev.waitUntil((async () => {
+      const c = await caches.open(DATA);
+      for (const req of await c.keys()) {
+        const rel = relOf(req.url);
+        if (msg.prefixes ? msg.prefixes.some((p) => rel.startsWith(p)) : !isDict(rel)) await c.delete(req);
+      }
+    })());
+    return;
+  }
   if (msg.type !== "prefetch") return;
   ev.waitUntil((async () => {
     const c = await caches.open(DATA);
-    let done = 0;
+    let done = 0, failed = 0;
     const urls = msg.urls.slice();
-    const report = () => ev.source?.postMessage({ type: "prefetch-progress", done, total: msg.urls.length });
+    const report = () => ev.source?.postMessage({ type: "prefetch-progress", id: msg.id, done, failed, total: msg.urls.length });
     const worker = async () => {
       while (urls.length) {
         const u = urls.shift();
@@ -112,8 +128,9 @@ self.addEventListener("message", (ev) => {
           if (!(await c.match(u))) {
             const res = await fetch(u);
             if (res.ok) await c.put(u, res);
+            else failed++;
           }
-        } catch { /* keep going; a retry later fills gaps */ }
+        } catch { failed++; /* keep going; a retry fills the gaps */ }
         if (++done % 10 === 0 || done === msg.urls.length) report();
       }
     };

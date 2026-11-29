@@ -82,3 +82,27 @@ def test_translation_fits_rejects_wrong_word_splits():
     assert not translation_fits(hello, "You smell good.")
     school = {"d": [{"s": [{"g": "school (institution)"}]}]}
     assert translation_fits(school, "Do you go to schools?")
+
+
+def test_export_per_language_index(tmp_path, monkeypatch):
+    import gzip as gz
+    from hanzihub import dict_web
+    src = tmp_path / "dict"
+    src.mkdir()
+    rows = [{"h": "學校", "r": {"m": ["xuéxiào"]}, "d": [{"src": "t", "s": [{"g": "school"}]}]},
+            {"h": "家", "d": [{"src": "t", "s": [{"g": "home"}, {"g": "school (of thought)"}]}]}]
+    with gz.open(src / "zh.jsonl.gz", "wt", encoding="utf-8") as f:
+        f.write("\n".join(json.dumps(r, ensure_ascii=False) for r in rows))
+    monkeypatch.setattr(dict_web, "DICT_DIR", src)
+    out = tmp_path / "web"
+    meta = dict_web.export(out, verbose=False)
+    assert meta["langs"]["zh"]["count"] == 2
+    idx = json.loads((out / "x" / "zh" / f"{bucket('school')}.json").read_text("utf-8"))
+    # code = id * 5 + score: 學校 (id 0) is a whole gloss (2); 家 (id 1) only
+    # has "school (of thought)" in a later sense (4)
+    assert idx["school"] == [0 * 5 + 2, 1 * 5 + 4]
+    one = json.loads((out / "x1" / "zh" / f"{bucket('家')}.json").read_text("utf-8"))
+    assert one["家"]["e"] == [1 * 5 + 0]
+    files = json.loads((out / "dict-files.json").read_text("utf-8"))["zh"]
+    assert files["d"] == 1 and bucket("school") in [files["x"][i:i + 3] for i in range(0, len(files["x"]), 3)]
+    assert dict_web.is_dict_file("x1/zh/abc.json") and not dict_web.is_dict_file("daily.json")

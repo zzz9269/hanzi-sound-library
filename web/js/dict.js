@@ -3,6 +3,12 @@
 const BASE = "data/";
 const cache = new Map();
 let VER = "", META = null;
+/** Set when a file couldn't be fetched because there's no connection (and
+ *  the language isn't downloaded); the UI says results may be missing. */
+export const status = { offlineMiss: false };
+let isDownloaded = () => false;
+/** fn(lang) → true when that language is saved for offline use. */
+export const setDownloaded = (fn) => { isDownloaded = fn; };
 
 function get(path) {
   if (!cache.has(path)) {
@@ -10,6 +16,14 @@ function get(path) {
       if (r.status === 404) return null;          // no key in this bucket
       if (!r.ok) throw new Error(`${path}: HTTP ${r.status}`);
       return r.json();
+    }, (err) => {
+      // no connection: a downloaded language has every file that exists, so
+      // a miss there is an empty bucket; other languages just can't be read
+      const lang = (path.match(/^(?:d|x|x1)\/(\w\w)\//) || [])[1];
+      if (!lang || !isDownloaded(lang)) status.offlineMiss = true;
+      cache.delete(path);
+      if (path === "dict.json") throw err;
+      return null;
     });
     p.catch(() => cache.delete(path));
     cache.set(path, p);
@@ -17,12 +31,14 @@ function get(path) {
   return cache.get(path);
 }
 
+/** ver: meta.json's dictV (the dictionary's own content hash). */
 export async function init(ver) {
   VER = ver || "";
   if (!META) META = await get("dict.json");
   return META;
 }
 export const available = () => !!META && Object.keys(META.langs || {}).length > 0;
+export const meta = () => META;
 
 export const LANG = {
   zh: { name: "Chinese", native: "中文", short: "中" },
@@ -56,26 +72,48 @@ export function bucket(key) {
 
 const parseRef = (ref) => ({ lang: ref.slice(0, 2), id: +ref.slice(2) });
 
-/** Refs for a query: exact key first, then keys that start with it
- *  (commonest first within each language). */
-export async function search(q, { limit = 60 } = {}) {
+/** Refs for a query, best first: exact key matches ranked by score (headword,
+ *  then other spellings and readings, then English) and commonness, then keys
+ *  that start with the query. ``langs`` limits the languages searched. */
+export async function search(q, { limit = 60, langs = null } = {}) {
   const k = fold(q);
   if (!k) return [];
-  if (Array.from(k).length === 1) {
-    const b = (await get(`x1/${bucket(k)}.json`)) || {};
-    const hit = b[k] || {};
-    return [...new Set([...(hit.e || []), ...(hit.p || [])])].slice(0, limit);
-  }
-  const b = (await get(`x/${bucket(k)}.json`)) || {};
-  const exact = b[k] || [];
-  const prefix = [];
-  for (const [key, refs] of Object.entries(b)) {
-    if (key !== k && key.startsWith(k)) prefix.push([key.length, refs]);
-  }
-  prefix.sort((a, b) => a[0] - b[0]);
-  const rank = (r) => parseRef(r).id;
-  const more = [...new Set(prefix.flatMap(([, refs]) => refs))].sort((a, b) => rank(a) - rank(b));
-  return [...new Set([...exact, ...more])].slice(0, limit);
+  status.offlineMiss = false;
+  const L = (langs || Object.keys(META.langs)).filter((l) => META.langs[l]);
+  const one = Array.from(k).length === 1;
+  const b = bucket(k);
+  const files = await Promise.all(L.map((l) => get(`${one ? "x1" : "x"}/${l}/${b}.json`)));
+  const exact = [], prefix = [];
+  L.forEach((lang, n) => {
+    const f = files[n] || {};
+    if (one) {
+      const hit = f[k] || {};
+      for (const c of hit.e || []) exact.push([c % 5, Math.floor(c / 5), lang]);
+      for (const id of hit.p || []) prefix.push([0, id, lang]);
+      return;
+    }
+    for (const c of f[k] || []) exact.push([c % 5, Math.floor(c / 5), lang]);
+    const keys = Object.keys(f).filter((key) => key !== k && key.startsWith(k));
+    keys.sort((x, y) => x.length - y.length);
+    for (const key of keys) for (const c of f[key]) if (c % 5 < 2) prefix.push([key.length, Math.floor(c / 5), lang]);
+  });
+  exact.sort((x, y) => x[0] - y[0] || x[1] - y[1]);
+  prefix.sort((x, y) => x[1] - y[1]);                 // commonest first
+  const refs = [...exact, ...prefix].map(([, id, lang]) => lang + id);
+  return [...new Set(refs)].slice(0, limit);
+}
+
+/** Every file of one language, for "Use offline" (absolute, versioned URLs). */
+export async function offlineUrls(lang) {
+  const files = await get("dict-files.json");
+  const f = files?.[lang];
+  if (!f) return [];
+  const paths = ["dict.json", "dict-files.json"];
+  for (let i = 0; i < f.d; i++) paths.push(`d/${lang}/${i}.json`);
+  for (let i = 0; i < f.s; i++) paths.push(`d/${lang}/s${i}.json`);
+  for (let i = 0; i < f.x.length; i += 3) paths.push(`x/${lang}/${f.x.slice(i, i + 3)}.json`);
+  for (let i = 0; i < f.x1.length; i += 3) paths.push(`x1/${lang}/${f.x1.slice(i, i + 3)}.json`);
+  return paths.map((p) => new URL(`${BASE}${p}?v=${VER}`, location.href).href);
 }
 
 /** [headword, reading, gloss] for each ref, loading the summary shards. */

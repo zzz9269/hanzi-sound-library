@@ -2,18 +2,23 @@
 hanzihub.dictionary) for the web app. Called from hanzihub.build_web; needs
 nothing beyond the standard library, so it runs in CI.
 
-Layout under web/data/:
-  d/<lang>/<n>.json    full entries, ENTRY_SHARD per file, in commonness order
-  d/<lang>/s<n>.json   one-line summaries [headword, reading, gloss], SUM_SHARD
-                       per file, for result lists
-  x/<bucket>.json      search keys of 2+ characters, bucketed by a hash of the
-                       key's first two characters: {key: [ref, …]}
-  x1/<bucket>.json     single-character keys: {char: {"e": exact refs,
-                       "p": refs of the commonest keys starting with it}}
-  dict.json            languages, counts, shard sizes
-A ref is "<lang><id>" (zh12). Keys are folded (see fold): lower case, no
-accents or tone marks, no spaces or punctuation, so "Nǐ hǎo", "ni3hao3" and
-"nihao" all meet at "nihao"; CJK, kana and hangul are kept as written.
+Layout under web/data/ (one index per language, so each language can be
+downloaded for offline use on its own):
+  d/<lang>/<n>.json       full entries, ENTRY_SHARD per file, in commonness order
+  d/<lang>/s<n>.json      one-line summaries [headword, reading, gloss],
+                          SUM_SHARD per file, for result lists
+  x/<lang>/<bucket>.json  search keys of 2+ characters, bucketed by a hash of
+                          the key's first two characters: {key: [code, …]}
+  x1/<lang>/<bucket>.json single-character keys: {char: {"e": [code, …],
+                          "p": [id, …] of the commonest words starting with it}}
+  dict.json               languages, counts, sizes, shard sizes
+  dict-files.json         per language: shard counts and the buckets that
+                          exist, for "Use offline"
+A code is id * 5 + score (score 0 headword … 4 English elsewhere; see _keys);
+ids count from 0 in commonness order within a language. Keys are folded (see
+fold): lower case, no accents or tone marks, no spaces or punctuation, so
+"Nǐ hǎo", "ni3hao3" and "nihao" all meet at "nihao"; CJK, kana and hangul are
+kept as written.
 web/js/dict.js must fold and hash exactly the same way.
 """
 from __future__ import annotations
@@ -113,22 +118,23 @@ def _keys(lang: str, e: dict):
 
 
 def export(out: Path, verbose: bool = True) -> dict:
-    # key -> lang -> heap of the PER_KEY best (score, id); entries come in
-    # commonness order, so ties keep the commoner word
-    keys = collections.defaultdict(dict)
     meta = {"langs": {}, "entryShard": ENTRY_SHARD, "sumShard": SUM_SHARD, "buckets": BUCKETS}
+    files = {}
     for lang in LANGS:
         p = DICT_DIR / f"{lang}.jsonl.gz"
         if not p.exists():
             continue
         entries = [json.loads(l) for l in gzip.open(p, "rt", encoding="utf-8")]
+        size = 0
         d = out / "d" / lang
-        d.mkdir(parents=True, exist_ok=True)
         for i in range(0, len(entries), ENTRY_SHARD):
-            _dump(d / f"{i // ENTRY_SHARD}.json", entries[i:i + ENTRY_SHARD])
+            size += _dump(d / f"{i // ENTRY_SHARD}.json", entries[i:i + ENTRY_SHARD])
         for i in range(0, len(entries), SUM_SHARD):
-            _dump(d / f"s{i // SUM_SHARD}.json",
-                  [[e["h"], _reading(lang, e), _gloss(e)] for e in entries[i:i + SUM_SHARD]])
+            size += _dump(d / f"s{i // SUM_SHARD}.json",
+                          [[e["h"], _reading(lang, e), _gloss(e)] for e in entries[i:i + SUM_SHARD]])
+        # key -> heap of the PER_KEY best (score, id); entries come in
+        # commonness order, so ties keep the commoner word
+        keys: dict[str, list] = {}
         for i, e in enumerate(entries):
             mine = {}
             for k, sc in _keys(lang, e):
@@ -136,40 +142,51 @@ def export(out: Path, verbose: bool = True) -> dict:
                 if fk and sc < mine.get(fk, 9):
                     mine[fk] = sc
             for fk, sc in mine.items():
-                h = keys[fk].setdefault(lang, [])
+                h = keys.setdefault(fk, [])
                 item = (-sc, -i)                     # max-heap on (score, id)
                 if len(h) < PER_KEY:
                     heapq.heappush(h, item)
                 elif item > h[0]:
                     heapq.heapreplace(h, item)
-        meta["langs"][lang] = {"count": len(entries)}
+        # 2+ character keys → hashed buckets; single characters → x1 with a
+        # "starts with" list built from every key's first character
+        multi = collections.defaultdict(dict)
+        single = collections.defaultdict(dict)
+        starts = collections.defaultdict(set)
+        for k, h in keys.items():
+            ranked = sorted((-sc, -ni) for sc, ni in h)
+            codes = [i * 5 + sc for sc, i in ranked]
+            if len(k) == 1:
+                single[bucket(k)].setdefault(k, {})["e"] = codes
+            else:
+                multi[bucket(k)][k] = codes
+                starts[k[0]].update(i for sc, i in ranked[:3] if sc < 2)
+        for ch, ids in starts.items():
+            single[bucket(ch)].setdefault(ch, {})["p"] = sorted(ids)[:PREFIX_TOP]
+        for b, m in multi.items():
+            size += _dump(out / "x" / lang / f"{b}.json", m)
+        for b, m in single.items():
+            size += _dump(out / "x1" / lang / f"{b}.json", m)
+        meta["langs"][lang] = {"count": len(entries), "bytes": size}
+        files[lang] = {"d": -(-len(entries) // ENTRY_SHARD), "s": -(-len(entries) // SUM_SHARD),
+                       "x": "".join(sorted(multi)), "x1": "".join(sorted(single))}
         if verbose:
-            print(f"[web] dictionary {lang}: {len(entries):,} entries")
-    # 2+ character keys → hashed buckets; single characters → x1 with a
-    # "starts with" list built from every key's first character
-    multi = collections.defaultdict(dict)
-    single = collections.defaultdict(dict)
-    starts = collections.defaultdict(list)
-    for k, by_lang in keys.items():
-        ranked = sorted((-sc, -ni, lang) for lang, h in by_lang.items() for sc, ni in h)
-        refs = [f"{lang}{i}" for _, i, lang in ranked]
-        if len(list(k)) == 1:
-            single[bucket(k)].setdefault(k, {})["e"] = refs
-        else:
-            multi[bucket(k)][k] = refs
-            starts[list(k)[0]].extend(r for (sc, _, _), r in zip(ranked[:3], refs) if sc < 2)
-    for ch, refs in starts.items():
-        # commonest first: lower id = commoner within a language
-        uniq = sorted(set(refs), key=lambda r: int(re.sub(r"^\D+", "", r)))[:PREFIX_TOP]
-        single[bucket(ch)].setdefault(ch, {})["p"] = uniq
-    for b, m in multi.items():
-        _dump(out / "x" / f"{b}.json", m)
-    for b, m in single.items():
-        _dump(out / "x1" / f"{b}.json", m)
+            print(f"[web] dictionary {lang}: {len(entries):,} entries, {size / 1e6:.0f} MB")
+    _dump(out / "dict-files.json", files)
     _dump(out / "dict.json", meta)
     return meta
 
 
-def _dump(p: Path, obj) -> None:
+DICT_PREFIXES = ("d/", "x/", "x1/", "dict.json", "dict-files.json")
+
+
+def is_dict_file(rel: str) -> bool:
+    """Web data paths that belong to the dictionary (versioned on their own)."""
+    return rel.startswith(DICT_PREFIXES)
+
+
+def _dump(p: Path, obj) -> int:
     p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(json.dumps(obj, ensure_ascii=False, separators=(",", ":")), "utf-8")
+    b = json.dumps(obj, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    p.write_bytes(b)
+    return len(b)

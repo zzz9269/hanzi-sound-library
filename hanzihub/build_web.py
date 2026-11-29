@@ -1056,21 +1056,29 @@ def build(out: Path = OUT, verbose=True):
     dict_web.export(out, verbose=verbose)
     # content hash: the app appends ?v=<hash> to every data request, so the
     # service worker never serves a shard from one build with meta from another
-    h = hashlib.sha1()
+    # The dictionary has its own hash (dictV), so a change to the readings
+    # doesn't make anyone download a 100 MB dictionary again, and vice versa.
+    h, hd = hashlib.sha1(), hashlib.sha1()
     offline = []                                  # files "Use offline" downloads
     size = 0
     for f in sorted(out.rglob("*.json")):
-        b = f.read_bytes()
-        h.update(f.relative_to(out).as_posix().encode() + b)
         rel = f.relative_to(out).as_posix()
-        # phrases and the dictionary load on demand; "Use offline" skips them
-        if not rel.startswith(("p/", "d/", "x/", "x1/")) and rel != "dict.json":
+        if rel == "meta.json":
+            continue
+        b = f.read_bytes()
+        if dict_web.is_dict_file(rel):
+            hd.update(rel.encode() + b)
+            continue
+        h.update(rel.encode() + b)
+        # phrases load on demand; the dictionary has its own download
+        if not rel.startswith("p/"):
             offline.append(rel)
             size += len(b)
     columns_json = json.dumps(columns, ensure_ascii=False, sort_keys=True).encode()
     h.update(columns_json)
     _dump(out / "meta.json", {
-        "built": time.strftime("%Y-%m-%d"), "v": h.hexdigest()[:10], "chars": len(data),
+        "built": time.strftime("%Y-%m-%d"), "v": h.hexdigest()[:10], "dictV": hd.hexdigest()[:10],
+        "chars": len(data),
         "columns": columns, "shardShift": 8, "common": "".join(common),
         "offline": offline, "offlineBytes": size,
     })
