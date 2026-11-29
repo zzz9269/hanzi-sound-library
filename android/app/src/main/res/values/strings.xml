@@ -4,4 +4,6 @@
     <string name="widget_name">Character of the day</string>
     <string name="widget_desc">The 漢字音庫 character of the day, with its Mandarin and Cantonese readings</string>
     <string name="eyebrow">CHARACTER OF THE DAY · 今日字</string>
+    <string name="pleco">Pleco</string>
+    <string name="no_pleco">Pleco isn\'t installed</string>
 </resources>

@@ -233,7 +233,14 @@ label.field { display: grid; gap: 6px; font-size: 13px; font-weight: 600; color:
 .try a:hover { border-color: var(--accent); color: var(--accent); }
 .home-grid { display: grid; gap: 14px; margin-top: 26px; }
 @media (min-width: 760px) { .home-grid { grid-template-columns: 1.2fr 1fr; } }
-.daily { display: flex; gap: 18px; align-items: center; text-decoration: none; }
+.daily { display: flex; flex-direction: column; gap: 12px; }
+.daily-main { display: flex; gap: 18px; align-items: center; text-decoration: none; color: inherit; }
+.daily-words { display: flex; flex-direction: column; gap: 2px; border-top: 1px solid var(--line, var(--surface-3)); padding-top: 10px; }
+.daily-word { display: flex; gap: 8px; align-items: baseline; padding: 4px 0; text-decoration: none; color: inherit; flex-wrap: wrap; }
+.daily-word .han { font: 600 18px/1.2 var(--font-han); color: var(--ink); }
+.daily-word .ipa { font-size: 14px; }
+.daily-word .muted { font-size: 13px; }
+.daily-word:hover .han { color: var(--accent); }
 .daily .glyph { font: 700 76px/1 var(--font-han); color: var(--ink); }
 .eyebrow { font-size: 11.5px; font-weight: 700; letter-spacing: .09em; text-transform: uppercase; color: var(--muted); }
 .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }

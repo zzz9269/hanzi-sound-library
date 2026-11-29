@@ -1059,9 +1059,6 @@ async function savedView() {
 function homeView() {
   document.title = "漢字音庫 · Hanzi Sound Library";
   const common = D.meta().common || "";
-  // local-midnight day number (the Android widget counts days the same way)
-  const day = Math.floor((Date.now() - new Date().getTimezoneOffset() * 6e4) / 864e5);
-  const daily = D.chars(common)[(day * 7919) % Math.max(1, D.chars(common).length)] || "音";
   const r = recent().slice(0, 16);
   view.innerHTML = `<div class="fade-in">
     <div class="home-hero">
@@ -1076,10 +1073,13 @@ function homeView() {
       </div>
     </div>
     <div class="home-grid">
-      <a class="card pad daily" href="#/c/${enc(daily)}" id="daily">
-        <span class="glyph">${esc(daily)}</span>
-        <span><span class="eyebrow">Character of the day</span><br><span id="daily-r" class="ipa" style="font-size:20px"></span><br><span id="daily-d" class="muted"></span></span>
-      </a>
+      <div class="card pad daily" id="daily">
+        <a class="daily-main" href="#/" id="daily-link">
+          <span class="glyph" id="daily-g"></span>
+          <span><span class="eyebrow">Character of the day</span><br><span id="daily-r" class="ipa" style="font-size:20px"></span><br><span id="daily-d" class="muted"></span></span>
+        </a>
+        <div class="daily-words" id="daily-w"></div>
+      </div>
       <div class="tiles">
         <a class="tile" href="#/read"><span class="han">讀</span><b>Read</b><span>Any text, with readings over every character</span></a>
         <a class="tile" href="#/poems"><span class="han">詩</span><b>Poems</b><span>Tang & Song poetry, recite mode</span></a>
@@ -1091,11 +1091,17 @@ function homeView() {
       : `<section class="section"><div class="section-head"><h2>Most common characters</h2><span class="muted" style="font-size:12.5px">a place to start</span></div><div class="chips">${D.chars(common).slice(0, 24).map((c) => `<a class="char-chip" href="#/c/${enc(c)}">${esc(c)}</a>`).join("")}</div></section>`}
     ${footer()}
   </div>`;
-  D.entry(daily).then((e) => {
-    if (!e) return;
-    const p = D.first(e, "Mandarin"), c = D.first(e, "Cantonese");
-    $("#daily-r") && ($("#daily-r").textContent = [p?.t, c?.t].filter(Boolean).join("  ·  "));
-    $("#daily-d") && ($("#daily-d").textContent = e.d || "");
+  D.daily().then((row) => {
+    if (!$("#daily")) return;
+    if (!row) { $("#daily").hidden = true; return; }
+    const [ch, man, can, meaning, words] = row;
+    $("#daily-link").href = `#/c/${enc(ch)}`;
+    $("#daily-g").textContent = ch;
+    $("#daily-r").textContent = [man, can].filter(Boolean).join("  ·  ");
+    $("#daily-d").textContent = meaning || "";
+    // each word opens the phrase page (readings in every variety)
+    $("#daily-w").innerHTML = (words || []).map(([w, py, gl]) =>
+      `<a class="daily-word" href="#/p/${enc(w)}"><span class="han">${esc(w)}</span> <span class="ipa">${esc(py)}</span> <span class="muted">${esc(gl)}</span></a>`).join("");
   });
 }
 

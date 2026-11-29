@@ -1027,19 +1027,29 @@ def build(out: Path = OUT, verbose=True):
     if sp.exists():
         _dump(out / "passages.json", json.loads(sp.read_text("utf-8")))
     common = sorted(tgh, key=tgh.get)[:3500]
-    # The Android home-screen widget (android/) shows the same character of the
-    # day as the home page: days[(localDay * 7919) % len(days)], where localDay
-    # counts local-midnight days since 1970-01-01. One row per common character
-    # (char, Mandarin, Cantonese, meaning), so the file never goes stale.
+    # Character of the day, shared by the home page and the Android widget
+    # (android/): days[(localDay * 7919) % len(days)], where localDay counts
+    # local-midnight days since 1970-01-01. One row per common character that
+    # has at least two everyday example words (hanzihub/data/daily_words.json):
+    # [traditional char, Mandarin, Cantonese, meaning, [[word, pinyin, gloss]…]].
+    # The list doesn't depend on the date, so it never goes stale.
     def _first_t(e, col):
         k = colidx[col]
         v, i = e.get("v", {}), e.get("i", {})
         r = (v.get(k) or v.get(str(k)) or i.get(k) or i.get(str(k)) or [{}])[0]
         return r.get("t", "")
+    dw_path = paths.ROOT / "hanzihub" / "data" / "daily_words.json"
+    daily_words = json.loads(dw_path.read_text("utf-8")) if dw_path.exists() else {}
     days = []
     for c in common:
-        e = shards[f"{ord(c) >> 8:x}"].get(c) or {}
-        days.append([c, _first_t(e, "Mandarin"), _first_t(e, "Cantonese"), e.get("d", "")])
+        words = daily_words.get(c, [])
+        t = ak.s2t_text(c)
+        t = t if len(t) == 1 else c
+        e = shards[f"{ord(t) >> 8:x}"].get(t) or shards[f"{ord(c) >> 8:x}"].get(c)
+        if len(words) < 2 or not e:
+            continue
+        days.append([t if shards[f"{ord(t) >> 8:x}"].get(t) else c,
+                     _first_t(e, "Mandarin"), _first_t(e, "Cantonese"), e.get("d", ""), words])
     _dump(out / "daily.json", {"days": days})
     # content hash: the app appends ?v=<hash> to every data request, so the
     # service worker never serves a shard from one build with meta from another

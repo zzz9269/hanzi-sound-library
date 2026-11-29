@@ -60,7 +60,8 @@ public class DailyWidget extends AppWidgetProvider {
 
     private static void refresh(Context ctx, AppWidgetManager mgr, int[] ids) {
         Context app = ctx.getApplicationContext();
-        File cache = new File(app.getFilesDir(), "daily.json");
+        // v2: rows carry example words (a v1 cache from the first release is ignored)
+        File cache = new File(app.getFilesDir(), "daily-v2.json");
         draw(app, mgr, ids, cache);                       // show what we have now
         scheduleMidnight(app);
         if (cache.exists() && System.currentTimeMillis() - cache.lastModified() < WEEK) return;
@@ -100,6 +101,7 @@ public class DailyWidget extends AppWidgetProvider {
     private static void draw(Context ctx, AppWidgetManager mgr, int[] ids, File cache) {
         String ch = "音", readings = "", meaning = "Connect to the internet once to load the characters.";
         Uri open = Uri.parse(SITE);
+        String[] words = new String[3], wordLines = {"", "", ""};
         try {
             if (cache.exists()) {
                 JSONArray days = new JSONObject(new String(Files.readAllBytes(cache.toPath()),
@@ -111,6 +113,12 @@ public class DailyWidget extends AppWidgetProvider {
                     readings = p.isEmpty() ? j : (j.isEmpty() ? p : p + "  ·  " + j);
                     meaning = row.optString(3);
                     open = Uri.parse(SITE + "#/c/" + Uri.encode(ch));
+                    JSONArray ws = row.optJSONArray(4);
+                    for (int k = 0; ws != null && k < Math.min(3, ws.length()); k++) {
+                        JSONArray w = ws.getJSONArray(k);
+                        words[k] = w.getString(0);
+                        wordLines[k] = w.getString(0) + "  " + w.optString(1) + " · " + w.optString(2);
+                    }
                 }
             }
         } catch (Exception ignored) {
@@ -120,12 +128,29 @@ public class DailyWidget extends AppWidgetProvider {
         Intent view = new Intent(Intent.ACTION_VIEW, open).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         PendingIntent tap = PendingIntent.getActivity(ctx, 0, view,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        int[] wordIds = {R.id.word1, R.id.word2, R.id.word3};
         for (int id : ids) {
             RemoteViews v = new RemoteViews(ctx.getPackageName(), R.layout.widget);
             v.setTextViewText(R.id.glyph, ch);
             v.setTextViewText(R.id.readings, readings);
             v.setTextViewText(R.id.meaning, meaning);
             v.setOnClickPendingIntent(R.id.root, tap);
+            // each word opens its phrase page in the web app
+            for (int k = 0; k < 3; k++) {
+                v.setTextViewText(wordIds[k], wordLines[k]);
+                v.setViewVisibility(wordIds[k], words[k] == null ? android.view.View.GONE : android.view.View.VISIBLE);
+                if (words[k] != null) {
+                    Intent wi = new Intent(Intent.ACTION_VIEW, Uri.parse(SITE + "#/p/" + Uri.encode(words[k])))
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    v.setOnClickPendingIntent(wordIds[k], PendingIntent.getActivity(ctx, 10 + k, wi,
+                            PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
+                }
+            }
+            // the Pleco button looks up today's character in Pleco
+            Intent pi = new Intent(ctx, PlecoActivity.class).putExtra(PlecoActivity.EXTRA_WORD, ch)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            v.setOnClickPendingIntent(R.id.pleco, PendingIntent.getActivity(ctx, 20, pi,
+                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
             mgr.updateAppWidget(id, v);
         }
     }

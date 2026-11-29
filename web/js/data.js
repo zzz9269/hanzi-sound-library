@@ -38,6 +38,15 @@ export async function init() {
   return META;
 }
 export const meta = () => META;
+
+/** Today's row of daily.json (shared with the Android widget):
+ *  [char, Mandarin, Cantonese, meaning, [[word, pinyin, gloss]…]] or null. */
+export async function daily() {
+  const days = (await getJSON("daily.json").catch(() => null))?.days;
+  if (!days?.length) return null;
+  const day = Math.floor((Date.now() - new Date().getTimezoneOffset() * 6e4) / 864e5);
+  return days[(day * 7919) % days.length];
+}
 export const cols = () => COLS;
 export const colIdx = (id) => COLIDX[id];
 export const toTrad = (ch) => S2T[ch] || ch;
