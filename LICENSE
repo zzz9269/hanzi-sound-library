@@ -22,6 +22,8 @@ SOFTWARE.
 
 ---
 
-This licence covers the source code only (app.py, hanzihub/, tests/, tools).
-The pronunciation data under data/ is compiled from third-party sources that
-keep their own terms; see DATA_SOURCES.md.
+This licence covers the source code only: the web app in web/, hanzihub/,
+tests/, and the helper scripts and notebooks. The pronunciation data under
+data/ is compiled from third-party sources that keep their own terms; see
+DATA_SOURCES.md. The recordings in web/audio/ keep their own licences; see
+web/audio/CREDITS.md.
