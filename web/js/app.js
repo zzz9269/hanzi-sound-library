@@ -1304,6 +1304,8 @@ async function wordView(ref) {
 // every file; offlineDict remembers which languages are complete, for which
 // dictionary version (meta.dictV).
 const offDict = () => D.store.get("offlineDict", {});
+const offDictPartial = () => D.store.get("offlineDictPartial", {});   // started, not finished
+let dictDownloading = null;
 
 async function dictOfflineUI() {
   const box = $("#dict-off");
@@ -1312,29 +1314,54 @@ async function dictOfflineUI() {
   if (!(await dictReady())) { box.innerHTML = `<p class="muted" style="margin:0 16px 12px">The dictionary needs a connection to set up.</p>`; return; }
   const dv = D.meta().dictV || D.meta().v, have = offDict();
   box.innerHTML = Object.entries(X.meta().langs).map(([l, info]) => {
-    const state = have[l] === dv ? "done" : have[l] ? "old" : "";
+    const state = have[l] === dv ? "done" : have[l] ? "old" : offDictPartial()[l] ? "part" : "";
     return `<div class="setting dict-off-row"><div class="txt"><b>${esc(X.LANG[l].name)} <span class="han">${esc(X.LANG[l].native)}</span></b>
       <span>${info.count.toLocaleString()} words · about ${Math.max(1, Math.round(info.bytes / 1e6))} MB</span></div>
       <span class="row-flex" style="gap:6px;flex:none">
-        <button class="btn" data-dget="${l}" ${sw ? "" : "disabled"}>${state === "done" ? "Downloaded ✓" : state === "old" ? "Update" : "Download"}</button>
+        <button class="btn" data-dget="${l}" ${sw ? "" : "disabled"}>${dictDownloading === l ? "…" : state === "done" ? "Downloaded ✓" : state === "old" ? "Update" : state === "part" ? "Resume" : "Download"}</button>
         <button class="btn ghost" data-drm="${l}" ${state ? "" : "hidden"}>Remove</button></span></div>`;
   }).join("");
   if (!sw) box.querySelectorAll("[data-dget]").forEach((b) => { b.title = "Available in the installed app (or after one reload)"; });
   box.querySelectorAll("[data-dget]").forEach((b) => b.addEventListener("click", async () => {
-    const l = b.dataset.dget, sw2 = navigator.serviceWorker?.controller;
-    if (!sw2 || offDict()[l] === dv) return;
+    const l = b.dataset.dget;
+    if (!navigator.serviceWorker?.controller || offDict()[l] === dv) return;
+    if (dictDownloading) { toast("One language at a time: wait for the current download"); return; }
     b.disabled = true; b.textContent = "Starting…";
     const urls = await X.offlineUrls(l);
     if (!urls.length) { b.disabled = false; b.textContent = "Download"; toast("Couldn't list the files. Check your connection."); return; }
-    sw2.postMessage({ type: "prefetch", id: `dict-${l}`, urls });
+    dictDownload(l, urls);
   }));
   box.querySelectorAll("[data-drm]").forEach((b) => b.addEventListener("click", () => {
     const l = b.dataset.drm;
     navigator.serviceWorker?.controller?.postMessage({ type: "clear-offline", prefixes: [`data/d/${l}/`, `data/x/${l}/`, `data/x1/${l}/`] });
     const h = offDict(); delete h[l]; D.store.set("offlineDict", h);
+    const part = offDictPartial(); delete part[l]; D.store.set("offlineDictPartial", part);
     toast(`${X.LANG[l].name} removed from this device`);
     dictOfflineUI();
   }));
+}
+
+// The page fetches every file and the service worker caches each one as it
+// passes (cache-first for data/). Done from the page, not the worker: a
+// worker's background task is stopped after a few minutes, which a 100 MB
+// language on a phone connection can outlast. Leaving the page pauses it;
+// the button then offers "Resume", and files already cached come back at once.
+async function dictDownload(lang, urls) {
+  dictDownloading = lang;
+  const part = offDictPartial(); part[lang] = 1; D.store.set("offlineDictPartial", part);
+  const id = `dict-${lang}`, total = urls.length, queue = urls.slice();
+  let done = 0, failed = 0;
+  const worker = async () => {
+    while (queue.length) {
+      const u = queue.shift();
+      try { const r = await fetch(u); if (r.ok || r.status === 404) await r.arrayBuffer(); else failed++; }
+      catch { failed++; }
+      if (++done % 25 === 0 && done < total) dictProgress({ id, done, failed, total });
+    }
+  };
+  try { await Promise.all(Array.from({ length: 12 }, worker)); }
+  finally { dictDownloading = null; }
+  dictProgress({ id, done, failed, total });
 }
 
 function dictProgress(m) {
@@ -1349,6 +1376,7 @@ function dictProgress(m) {
     return;
   }
   const h = offDict(); h[l] = D.meta().dictV || D.meta().v; D.store.set("offlineDict", h);
+  const part = offDictPartial(); delete part[l]; D.store.set("offlineDictPartial", part);
   toast(`${X.LANG[l]?.name || l} dictionary saved for offline use`);
   dictOfflineUI();
 }
@@ -1446,7 +1474,6 @@ async function main() {
     navigator.serviceWorker.addEventListener("message", (ev) => {
       const m = ev.data || {};
       if (m.type !== "prefetch-progress") return;
-      if (m.id?.startsWith("dict-")) { dictProgress(m); return; }
       const b = $("#off-btn");
       const finished = m.done >= m.total;
       if (finished) { D.store.set("offlineV", D.meta().v); toast("Every reading is saved for offline use"); }

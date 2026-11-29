@@ -44,12 +44,15 @@ async function purgeOldData(v, dict) {
   }
 }
 
-async function cacheFirst(cacheName, req) {
+async function cacheFirst(cacheName, req, ev) {
   const c = await caches.open(cacheName);
   const hit = await c.match(req);
   if (hit) return hit;
   const res = await fetch(req);
-  if (res.ok || res.type === "opaque") c.put(req, res.clone());
+  if (res.ok || res.type === "opaque") {
+    const put = c.put(req, res.clone());
+    ev?.waitUntil(put.catch(() => {}));       // finish the write even if the page moves on
+  }
   return res;
 }
 
@@ -85,7 +88,7 @@ self.addEventListener("fetch", (ev) => {
     if (rel.startsWith("data/")) {
       const v = url.searchParams.get("v");
       if (v) ev.waitUntil(purgeOldData(v, isDict(rel)));
-      ev.respondWith(cacheFirst(DATA, req));
+      ev.respondWith(cacheFirst(DATA, req, ev));
       return;
     }
     if (req.mode === "navigate") {

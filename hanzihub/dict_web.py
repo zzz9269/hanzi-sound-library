@@ -34,9 +34,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 DICT_DIR = ROOT / "data" / "dict"
 LANGS = ["zh", "ja", "ko", "vi"]
-ENTRY_SHARD = 200
+ENTRY_SHARD = 400
 SUM_SHARD = 1000
-BUCKETS = 4096
+BUCKETS = 2048       # x/ buckets (2+ character keys)
+BUCKETS1 = 256       # x1/ buckets (single characters): few files to download
 PER_KEY = 60          # refs kept per key and language
 PREFIX_TOP = 80       # refs kept per single-character prefix
 
@@ -56,14 +57,15 @@ def fold(s: str) -> str:
     return s
 
 
-def bucket(key: str) -> str:
-    """FNV-1a over the UTF-16 code units of the key's first two characters."""
+def bucket(key: str, n: int = BUCKETS) -> str:
+    """FNV-1a over the UTF-16 code units of the key's first two characters,
+    mod n (BUCKETS, or BUCKETS1 for single characters)."""
     head = "".join(list(key)[:2]).encode("utf-16-le")
     h = 0x811C9DC5
     for i in range(0, len(head), 2):
         h ^= head[i] | (head[i + 1] << 8)
         h = (h * 0x01000193) & 0xFFFFFFFF
-    return format(h % BUCKETS, "03x")
+    return format(h % n, "03x")
 
 
 def _gloss(e: dict) -> str:
@@ -118,7 +120,8 @@ def _keys(lang: str, e: dict):
 
 
 def export(out: Path, verbose: bool = True) -> dict:
-    meta = {"langs": {}, "entryShard": ENTRY_SHARD, "sumShard": SUM_SHARD, "buckets": BUCKETS}
+    meta = {"langs": {}, "entryShard": ENTRY_SHARD, "sumShard": SUM_SHARD, "buckets": BUCKETS,
+            "buckets1": BUCKETS1}
     files = {}
     for lang in LANGS:
         p = DICT_DIR / f"{lang}.jsonl.gz"
@@ -157,12 +160,12 @@ def export(out: Path, verbose: bool = True) -> dict:
             ranked = sorted((-sc, -ni) for sc, ni in h)
             codes = [i * 5 + sc for sc, i in ranked]
             if len(k) == 1:
-                single[bucket(k)].setdefault(k, {})["e"] = codes
+                single[bucket(k, BUCKETS1)].setdefault(k, {})["e"] = codes
             else:
                 multi[bucket(k)][k] = codes
                 starts[k[0]].update(i for sc, i in ranked[:3] if sc < 2)
         for ch, ids in starts.items():
-            single[bucket(ch)].setdefault(ch, {})["p"] = sorted(ids)[:PREFIX_TOP]
+            single[bucket(ch, BUCKETS1)].setdefault(ch, {})["p"] = sorted(ids)[:PREFIX_TOP]
         for b, m in multi.items():
             size += _dump(out / "x" / lang / f"{b}.json", m)
         for b, m in single.items():

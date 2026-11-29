@@ -60,14 +60,14 @@ export function fold(s) {
   return s;
 }
 
-export function bucket(key) {
+export function bucket(key, n = META?.buckets || 2048) {
   const head = Array.from(key).slice(0, 2).join("");
   let h = 0x811c9dc5;
   for (let i = 0; i < head.length; i++) {
     h ^= head.charCodeAt(i);
     h = Math.imul(h, 0x01000193) >>> 0;
   }
-  return (h % (META?.buckets || 4096)).toString(16).padStart(3, "0");
+  return (h % n).toString(16).padStart(3, "0");
 }
 
 const parseRef = (ref) => ({ lang: ref.slice(0, 2), id: +ref.slice(2) });
@@ -81,7 +81,7 @@ export async function search(q, { limit = 60, langs = null } = {}) {
   status.offlineMiss = false;
   const L = (langs || Object.keys(META.langs)).filter((l) => META.langs[l]);
   const one = Array.from(k).length === 1;
-  const b = bucket(k);
+  const b = one ? bucket(k, META.buckets1 || 256) : bucket(k);
   const files = await Promise.all(L.map((l) => get(`${one ? "x1" : "x"}/${l}/${b}.json`)));
   const exact = [], prefix = [];
   L.forEach((lang, n) => {

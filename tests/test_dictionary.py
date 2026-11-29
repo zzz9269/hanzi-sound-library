@@ -30,10 +30,10 @@ def test_fold_and_bucket_match_js():
     url = (ROOT / "web" / "js" / "dict.js").as_uri()
     js = (f"import {{ fold, bucket }} from {json.dumps(url)};"
           f"const s = {json.dumps(SAMPLES, ensure_ascii=False)};"
-          "console.log(JSON.stringify(s.map((x) => [fold(x), bucket(fold(x))])));")
+          "console.log(JSON.stringify(s.map((x) => [fold(x), bucket(fold(x)), bucket(fold(x), 256)])));")
     out = subprocess.run(["node", "--input-type=module", "-e", js], capture_output=True,
                          text=True, encoding="utf-8", check=True).stdout
-    assert json.loads(out) == [[fold(x), bucket(fold(x))] for x in SAMPLES]
+    assert json.loads(out) == [[fold(x), bucket(fold(x)), bucket(fold(x), 256)] for x in SAMPLES]
 
 
 @pytest.mark.parametrize("kana, rom", [
@@ -101,7 +101,7 @@ def test_export_per_language_index(tmp_path, monkeypatch):
     # code = id * 5 + score: 學校 (id 0) is a whole gloss (2); 家 (id 1) only
     # has "school (of thought)" in a later sense (4)
     assert idx["school"] == [0 * 5 + 2, 1 * 5 + 4]
-    one = json.loads((out / "x1" / "zh" / f"{bucket('家')}.json").read_text("utf-8"))
+    one = json.loads((out / "x1" / "zh" / f"{bucket('家', dict_web.BUCKETS1)}.json").read_text("utf-8"))
     assert one["家"]["e"] == [1 * 5 + 0]
     files = json.loads((out / "dict-files.json").read_text("utf-8"))["zh"]
     assert files["d"] == 1 and bucket("school") in [files["x"][i:i + 3] for i in range(0, len(files["x"]), 3)]
