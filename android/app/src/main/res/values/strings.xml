@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">漢字音庫</string>
+    <string name="widget_name">Character of the day</string>
+    <string name="widget_desc">The 漢字音庫 character of the day, with its Mandarin and Cantonese readings</string>
+    <string name="eyebrow">CHARACTER OF THE DAY · 今日字</string>
+</resources>

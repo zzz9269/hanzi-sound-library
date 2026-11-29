@@ -1059,7 +1059,8 @@ async function savedView() {
 function homeView() {
   document.title = "漢字音庫 · Hanzi Sound Library";
   const common = D.meta().common || "";
-  const day = Math.floor(Date.now() / 864e5);
+  // local-midnight day number (the Android widget counts days the same way)
+  const day = Math.floor((Date.now() - new Date().getTimezoneOffset() * 6e4) / 864e5);
   const daily = D.chars(common)[(day * 7919) % Math.max(1, D.chars(common).length)] || "音";
   const r = recent().slice(0, 16);
   view.innerHTML = `<div class="fade-in">

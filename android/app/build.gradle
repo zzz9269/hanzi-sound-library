@@ -1,0 +1,45 @@
+plugins {
+    id "com.android.application"
+}
+
+// Signed with the key in the ANDROID_KEYSTORE_* environment variables when
+// they are set (GitHub secrets), so each new APK installs over the last one.
+// Without them the build falls back to Android's debug key.
+def ks = System.getenv("ANDROID_KEYSTORE_FILE")
+
+android {
+    namespace "io.github.zzz9269.hanzi"
+    compileSdk 34
+
+    defaultConfig {
+        applicationId "io.github.zzz9269.hanzi"
+        minSdk 26
+        targetSdk 34
+        versionCode((System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInteger())
+        versionName "1." + (System.getenv("GITHUB_RUN_NUMBER") ?: "0")
+    }
+
+    signingConfigs {
+        if (ks) {
+            release {
+                storeFile file(ks)
+                storeType "pkcs12"
+                storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                keyAlias "widget"
+                keyPassword System.getenv("ANDROID_KEYSTORE_PASSWORD")
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig ks ? signingConfigs.release : signingConfigs.debug
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
