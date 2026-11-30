@@ -1223,7 +1223,7 @@ function blockHTML(b, lang, ownForms = false) {
   let prevPos = "", kanaSaid = 0;          // "usually kana": once per block
   const senses = (b.s || []).map((s) => `<li>
       ${s.p && s.p !== prevPos ? `<span class="dpos">${esc(prevPos = s.p)}</span>` : ""}${(s.l || []).filter((l) => l !== "usually kana" || !(kanaSaid++)).map((l) => `<span class="dlab">${esc(l)}</span>`).join("")}
-      <span class="dg">${esc(s.g)}</span>
+      <span class="dg">${esc(s.g)}</span>${s.n ? `<span class="dn">${esc(s.n)}</span>` : ""}
       ${(s.x || []).map((x) => exampleHTML(x, lang)).join("")}</li>`).join("");
   return `<div class="dblock"><div class="dsrc"><b>${esc(b.src)}</b>${b.r ? ` · <span class="dsrc-r">${esc(b.r)}</span>` : ""}${b.p ? ` · <i>${esc(b.p)}</i>` : ""}</div>${forms}<ol class="dsenses">${senses}</ol></div>`;
 }
@@ -1258,7 +1258,9 @@ async function wordView(ref) {
     const kana = r.kana || [];
     readings = kana.length ? `<div class="drow"><span class="dlang">Reading<small class="han">読み</small></span><span class="dread"><span class="han">${esc(kana.join(" / "))}</span> <span class="muted">${esc(kana.map(jaRoman).join(" / "))}</span></span>${ttsBtn(kana[0], "ja-JP", { small: true, label: "Play Japanese" })}</div>` : "";
   } else if (lang === "ko") {
-    readings = `<div class="drow"><span class="dlang">Korean<small class="han">한국어</small></span><span class="dread">${esc((r.rom || []).join(" / "))}</span>${ttsBtn(e.h, "ko-KR", { small: true, label: "Play Korean" })}</div>`;
+    // pronunciation as KRDict gives it, in hangul: 학교 is said [학꾜]
+    const pr = r.pr?.length ? ` <span class="muted">[${esc(r.pr.join(" / "))}]</span>` : "";
+    readings = `<div class="drow"><span class="dlang">Korean<small class="han">한국어</small></span><span class="dread">${esc((r.rom || []).join(" / "))}${pr}</span>${ttsBtn(e.h, "ko-KR", { small: true, label: "Play Korean" })}</div>`;
   } else if (lang === "vi") {
     readings = `<div class="drow"><span class="dlang">Vietnamese<small>Tiếng Việt</small></span><span class="dread"></span>${ttsBtn(e.h, "vi-VN", { small: true, label: "Play Vietnamese" })}</div>`;
   }
@@ -1270,7 +1272,7 @@ async function wordView(ref) {
   const saved = savedWords().some(isMe);
   const pleco = lang === "zh" ? `<a class="btn" href="plecoapi://x-callback-url/s?q=${enc(e.h)}">Pleco</a>` : "";
   view.innerHTML = `<article class="fade-in">
-    <div class="dhead"><h1 class="dh han">${esc(e.h)}</h1><span class="pill">${esc(X.LANG[lang].name)}</span></div>
+    <div class="dhead"><h1 class="dh han">${esc(e.h)}</h1><span class="pill">${esc(X.LANG[lang].name)}</span>${e.lv ? `<span class="pill" title="Learner level in the Korean Basic Dictionary">${["", "Beginner", "Intermediate", "Advanced"][e.lv]}</span>` : ""}</div>
     ${alts ? `<div class="dalts">${alts}</div>` : ""}
     <div class="hero-actions">
       <button class="btn ${saved ? "on" : ""}" id="dsave">${ICON.star}<span>${saved ? "Saved" : "Save"}</span></button>
@@ -1279,6 +1281,8 @@ async function wordView(ref) {
     ${readings ? `<div class="card dreads">${readings}</div>` : ""}
     <section class="section"><div class="section-head"><h2>Meanings</h2></div>
       <div class="card pad">${blocks.map((b) => blockHTML(b, lang, perBlock)).join("") || `<p class="muted">No definitions.</p>`}</div></section>
+    ${e.id?.length ? `<section class="section"><div class="section-head"><h2>Idioms & proverbs</h2><span class="muted" style="font-size:12.5px">KRDict</span></div>
+      <div class="card pad">${e.id.map((i) => `<div class="dx"><span class="dx-t han">${esc(i.w)}</span><div class="dx-e">${esc(i.g)}</div></div>`).join("")}</div></section>` : ""}
     ${e.x?.length ? `<section class="section"><div class="section-head"><h2>Example sentences</h2><span class="muted" style="font-size:12.5px">Tatoeba</span></div>
       <div class="card pad">${e.x.map((x) => exampleHTML(x, lang)).join("")}</div></section>` : ""}
     ${chars.length ? `<section class="section"><div class="section-head"><h2>Characters</h2><span class="muted" style="font-size:12.5px">how each sounds, in every variety</span></div>

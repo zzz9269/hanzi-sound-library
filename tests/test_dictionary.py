@@ -106,3 +106,70 @@ def test_export_per_language_index(tmp_path, monkeypatch):
     files = json.loads((out / "dict-files.json").read_text("utf-8"))["zh"]
     assert files["d"] == 1 and bucket("school") in [files["x"][i:i + 3] for i in range(0, len(files["x"]), 3)]
     assert dict_web.is_dict_file("x1/zh/abc.json") and not dict_web.is_dict_file("daily.json")
+
+
+def test_krdict_merge_hanja_per_entry(tmp_path):
+    from hanzihub.dictionary import krdict_merge
+    d = tmp_path / "krdict"
+    d.mkdir()
+    rows = [
+        {"code": 1, "word": "사랑", "sup": "1", "origin": "", "pron": "사랑", "grade": "초급", "pos": "명사",
+         "senses": [{"ko": "…", "en": "love", "dfn": "The feeling of …"}]},
+        {"code": 2, "word": "사랑", "sup": "2", "origin": "舍廊", "pron": "사랑", "grade": "", "pos": "명사",
+         "senses": [{"ko": "…", "en": "sarang", "dfn": "A room in a traditional house …"}]},
+        {"code": 3, "word": "버스", "sup": "0", "origin": "bus", "pron": "버쓰", "grade": "초급", "pos": "명사",
+         "senses": [{"ko": "…", "en": "bus", "dfn": ""}]},
+    ]
+    (d / "list.jsonl").write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in rows), "utf-8")
+    view = {"code": 1, "word": "사랑", "pos": "명사", "hanja": [], "pron": ["사랑"], "grade": "초급",
+            "senses": [{"en": "love", "dfn": "The feeling of …",
+                        "x": [{"type": "구", "t": "사랑을 받다."}, {"type": "문장", "t": "나는 너를 사랑해."}]}],
+            "idioms": [{"w": "사랑을 받다", "en": "be loved", "unit": "관용구"}]}
+    (d / "view.jsonl").write_text(json.dumps(view, ensure_ascii=False), "utf-8")
+    E = {}
+    assert krdict_merge(E, tmp_path) == 3
+    love, room = E["사랑"]["d"]
+    assert "a" not in love and room["a"] == [["舍廊", "hanja"]]     # hanja only where it belongs
+    assert love["s"][0] == {"g": "love", "n": "The feeling of …",
+                            "x": [{"t": "사랑을 받다."}, {"t": "나는 너를 사랑해."}]}
+    assert E["사랑"]["lv"] == 1 and E["사랑"]["id"][0]["g"] == "be loved"
+    assert "a" not in E["버스"]                                      # a loanword's source isn't hanja
+    assert E["버스"]["r"]["pr"] == ["버쓰"]
+
+
+def test_krdict_homographs_sorted_with_own_pronunciation(tmp_path):
+    from hanzihub.dictionary import krdict_merge
+    d = tmp_path / "krdict"
+    d.mkdir()
+    rows = [
+        {"code": 1, "word": "먹다", "sup": "1", "origin": "", "pron": "먹따", "grade": "고급", "pos": "동사",
+         "senses": [{"ko": "…", "en": "be deaf", "dfn": "To become unable to hear …"}]},
+        {"code": 2, "word": "먹다", "sup": "2", "origin": "", "pron": "먹따", "grade": "초급", "pos": "동사",
+         "senses": [{"ko": "…", "en": "eat", "dfn": "To put food into one's mouth …"}]},
+        {"code": 3, "word": "먹다", "sup": "3", "origin": "", "pron": "먹따", "grade": "중급", "pos": "보조 동사",
+         "senses": [{"ko": "…", "en": "meokda", "dfn": "An auxiliary verb used to …"}]},
+        {"code": 4, "word": "배", "sup": "1", "origin": "", "pron": "배", "grade": "초급", "pos": "명사",
+         "senses": [{"ko": "…", "en": "belly", "dfn": "The part of the body …"}]},
+        {"code": 5, "word": "배", "sup": "4", "origin": "倍", "pron": "배ː", "grade": "중급", "pos": "명사",
+         "senses": [{"ko": "…", "en": "double", "dfn": "Twice as much …"}]},
+        {"code": 6, "word": "달러", "sup": "2", "origin": "dollar", "pron": "", "grade": "초급", "pos": "의존 명사",
+         "senses": [{"ko": "…", "en": "dollar", "dfn": "A unit of currency …"}]},
+    ]
+    (d / "list.jsonl").write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in rows), "utf-8")
+    E = {}
+    krdict_merge(E, tmp_path)
+    eat, aux, deaf = E["먹다"]["d"]                       # beginner first, then intermediate …
+    assert eat["s"][0]["g"] == "eat" and deaf["s"][0]["g"] == "be deaf"
+    assert aux["s"][0] == {"g": "An auxiliary verb used to …"}  # not the romanisation "meokda"
+    assert E["먹다"]["r"]["pr"] == ["먹따"] and "r" not in eat   # same for all: said once
+    belly, times = E["배"]["d"]
+    assert "pr" not in E["배"].get("r", {}) and "r" not in belly and times["r"] == "[배ː]"
+    assert E["달러"]["d"][0]["s"][0]["g"] == "dollar"        # a loanword's English is the word
+
+
+def test_is_romanisation():
+    from hanzihub.dictionary import _is_romanisation as f
+    for g, w in [("ga", "가"), ("motada", "못하다"), ("ga-", "가-"), ("-neun gosahago", "는 고사하고"), ("e gwanhan", "에 관한")]:
+        assert f(g, w), (g, w)
+    for g, w in [("price", "가격"), ("go", "가다"), ("it", "거"), ("here", "여기"), ("thing", "거"), ("between", "간")]:
+        assert not f(g, w), (g, w)

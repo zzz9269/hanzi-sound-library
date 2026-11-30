@@ -34,6 +34,7 @@ them. Every definition block in an entry names the source it came from.
 | **CC-Canto** and the CC-CEDICT Cantonese readings (Pleco) | Cantonese words, Jyutping, definitions | <https://cccanto.org> | CC BY-SA 3.0 |
 | **JMdict** (Electronic Dictionary Research and Development Group) | Japanese words, kana readings, definitions | <https://www.edrdg.org/jmdict/j_jmdict.html> | CC BY-SA 4.0, per the [EDRDG licence](https://www.edrdg.org/edrdg/licence.html) |
 | **Wiktionary**, via **kaikki.org** | Chinese, Japanese, Korean and Vietnamese definitions and examples; Hokkien, Teochew, Hakka and Wu readings; hanja; chữ Hán / Nôm | <https://kaikki.org> | CC BY-SA 4.0 |
+| **한국어기초사전 Korean Basic Dictionary** (National Institute of Korean Language), via its Open API | Korean words, English definitions, hanja, learner levels, standard pronunciation, example phrases and sentences, idioms | <https://krdict.korean.go.kr> | CC BY-SA 2.0 KR |
 | **Tatoeba** | example sentences with English translations | <https://tatoeba.org> | CC BY 2.0 FR |
 | **jieba** word frequencies | ordering Chinese results, matching sentences to words | <https://github.com/fxsjy/jieba> | MIT |
 

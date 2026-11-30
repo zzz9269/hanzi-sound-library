@@ -666,6 +666,148 @@ def build_ja(src: Path):
 
 
 # -------------------------------------------------------- Korean, Vietnamese --
+# ------------------------------------------------------------------ KRDict --
+_KO_POS = {"명사": "noun", "대명사": "pronoun", "수사": "numeral", "조사": "particle", "동사": "verb",
+           "형용사": "adjective", "관형사": "determiner", "부사": "adverb", "감탄사": "interjection",
+           "접사": "affix", "의존 명사": "bound noun", "보조 동사": "auxiliary verb",
+           "보조 형용사": "auxiliary adjective", "어미": "ending"}
+_KO_LEVEL = {"초급": 1, "중급": 2, "고급": 3}
+_HAN_OR_HANGUL = re.compile(r"[㐀-鿿\U00020000-\U0003ffff가-힣]+")
+
+
+
+# KRDict gives grammar words a romanisation as their "English" (가 → "ga",
+# 못하다 → "motada"). Such a gloss parses as Revised Romanization, one
+# syllable per hangul syllable, starting with the headword's first consonant.
+_RR_SYL = r"(?:kk|tt|pp|ss|jj|ch|[gkndtrlmbpsjh])?(?:yae|yeo|wae|ae|ya|eo|ye|oe|wa|yo|wo|we|wi|yu|eu|ui|[aeiou])(?:ng|[kntlmpgdbshr])?"
+_KO_GRAMMAR = {"조사", "접사", "어미", "의존 명사", "보조 동사", "보조 형용사", "품사 없음"}
+_RR_INIT = ["g", "kk", "n", "d", "tt", "r", "m", "b", "pp", "s", "ss", "", "j", "jj", "ch", "k", "t", "p", "h"]
+
+
+def _is_romanisation(gloss: str, word: str) -> bool:
+    syl = [c for c in word if "가" <= c <= "힣"]
+    g = re.sub(r"[- ]", "", gloss.lower())
+    if not syl or not re.fullmatch(r"[a-z]+", g):
+        return False
+    first = _RR_INIT[(ord(syl[0]) - 0xAC00) // 588]
+    if first == "r":
+        first = "(?:r|n|l)"
+    elif first == "":
+        first = "[aeiouwy]"
+    return bool(re.fullmatch(f"(?={first}){_RR_SYL}(?:{_RR_SYL}){{{len(syl) - 1}}}", g))
+
+def krdict_merge(E: dict, src: Path) -> int:
+    """Korean Basic Dictionary (hanzihub.krdict fetched it into src/krdict):
+    one block per KRDict entry, put before Wiktionary's. English per sense
+    (with KRDict's English definition as a note), Korean example phrases and
+    sentences, hanja for that entry only (from 원어 marked 한자), the learner
+    level and the standard pronunciation. Idioms go in e["id"]."""
+    d = src / "krdict"
+    if not (d / "list.jsonl").exists():
+        print("[dict] ko: no KRDict data (python -m hanzihub.krdict) — skipped")
+        return 0
+    views = {}
+    if (d / "view.jsonl").exists():
+        for line in open(d / "view.jsonl", encoding="utf-8"):
+            try:
+                v = json.loads(line)
+            except ValueError:
+                continue
+            if not v.get("missing"):
+                views[v["code"]] = v
+    seen, n, touched = set(), 0, set()
+    for line in open(d / "list.jsonl", encoding="utf-8"):
+        try:
+            it = json.loads(line)
+        except ValueError:
+            continue                           # a line still being written
+        if it["code"] in seen:
+            continue
+        seen.add(it["code"])
+        v = views.get(it["code"], {})
+        w = it["word"].strip()
+        raw = v.get("senses") or it["senses"]
+        senses = []
+        for s in raw:
+            en, dfn = s.get("en", ""), s.get("dfn", "")
+            if (en and dfn and (v.get("pos") or it["pos"]) in _KO_GRAMMAR
+                    and not re.search(r"[A-Za-z]", it["origin"]) and _is_romanisation(en, w)):
+                en = ""      # grammar words (가 → "ga"), not loanwords (달러 "dollar"): use the definition
+            g = en or dfn
+            if not g:
+                continue                       # no English: nothing to show
+            sense = {"g": g}
+            if en and dfn:
+                sense["n"] = dfn
+            ex = s.get("x") or []
+            # collocations first (학교에 가다), then whole sentences
+            picked = [x["t"] for x in ex if x["type"] == "구"][:2] + \
+                     [x["t"] for x in ex if x["type"] in ("문장", "대화")][:2]
+            if picked:
+                sense["x"] = [{"t": t} for t in picked]
+            senses.append(sense)
+        if not senses:
+            continue
+        e = E.get(w)
+        if e is None:
+            e = E[w] = {"h": w, "d": []}
+        lv = _KO_LEVEL.get(v.get("grade") or it["grade"], 9)
+        block = {"src": "KRDict", "s": senses, "_k": (lv, int(it["sup"] or 0))}
+        pos = _KO_POS.get(v.get("pos") or it["pos"])
+        if pos:
+            block["p"] = pos
+        # hanja: the view's 원어 marked 한자; else the list's origin when it is
+        # only hanja (and hangul, as in 工夫하다): never a loanword's source
+        han = v.get("hanja") or ([it["origin"]] if it["origin"] and _HAN_OR_HANGUL.fullmatch(it["origin"])
+                                 and re.search(r"[㐀-鿿]", it["origin"]) else [])
+        for h in han[:2]:
+            block.setdefault("a", []).append([h, "hanja"])
+            if not any(a[0] == h for a in e.get("a", [])):
+                e.setdefault("a", []).append([h, "hanja"])
+        # standard pronunciation, for THIS homograph (배 "belly" [배], 배 "times" [배ː])
+        prs = [p for p in dict.fromkeys(v.get("pron") or [it["pron"]]) if p and p != w][:2]
+        if prs:
+            block["r"] = "[" + " / ".join(prs) + "]"
+        e["d"].insert(sum(1 for b in e["d"] if b["src"] == "KRDict"), block)
+        if lv < e.get("lv", 9):
+            e["lv"] = lv
+        for idm in v.get("idioms", [])[:6]:
+            if idm.get("en") and len(e.get("id", [])) < 6:
+                e.setdefault("id", []).append({"w": idm["w"], "g": idm["en"], "u": idm.get("unit", "")})
+        touched.add(w)
+        n += 1
+    # homographs at the same level come in KRDict's numbering, which isn't by
+    # use (배치 背馳 "contradiction" before 配置 "arrangement"). Between
+    # Sino-Korean ones, order by how common the same word is in Chinese.
+    import jieba
+    from opencc import OpenCC
+    jieba.initialize()
+    freq, t2s = jieba.dt.FREQ, OpenCC("t2s")
+
+    def zh_freq(b):
+        han = "".join(re.findall(r"[㐀-鿿]+", b["a"][0][0])) if b.get("a") else ""
+        return freq.get(t2s.convert(han), 0) if len(han) > 1 else None
+
+    for w in touched:
+        e = E[w]
+        kr = sorted((b for b in e["d"] if b["src"] == "KRDict"), key=lambda b: b["_k"])
+        for lv in {b["_k"][0] for b in kr}:
+            slots = [i for i, b in enumerate(kr) if b["_k"][0] == lv and zh_freq(b) is not None]
+            for i, b in zip(slots, sorted((kr[i] for i in slots), key=lambda b: -zh_freq(b))):
+                kr[i] = b                      # native words keep their place
+        for b in kr:
+            del b["_k"]
+        e["d"] = kr + [b for b in e["d"] if b["src"] != "KRDict"]
+        # one pronunciation for every homograph: say it once, at the top
+        rs = {b.get("r") for b in kr}
+        if len(rs) == 1 and None not in rs:
+            e.setdefault("r", {})["pr"] = rs.pop()[1:-1].split(" / ")
+            for b in kr:
+                del b["r"]
+    print(f"[dict] ko: {n:,} KRDict entries merged ({len(views):,} with examples) → {len(E):,} words")
+    return n
+
+
 def build_wikt(lang: str, src: Path):
     """Korean and Vietnamese, from English Wiktionary. Hanja (ko) and chữ Hán /
     chữ Nôm (vi) come from the entry's own forms; romanisation (ko, Revised
@@ -705,6 +847,8 @@ def build_wikt(lang: str, src: Path):
                 if form not in rr:
                     rr.append(form)
     print(f"[dict] {lang}: {len(E):,} Wiktionary words")
+    if lang == "ko":
+        krdict_merge(E, src)
     sents = tatoeba(src, TATOEBA_LANGS[lang]).get(TATOEBA_LANGS[lang][0], [])
     if lang == "vi":
         heads = {}
@@ -734,10 +878,12 @@ def build_wikt(lang: str, src: Path):
             return out
     counts = attach_examples(E, sents, tokens, per_entry=3)
     print(f"[dict] {lang}: Tatoeba examples for {len(counts):,} words")
-    # commonness: how often a word turns up in Tatoeba, then richer entries
-    ranked = sorted(E, key=lambda k: (-counts.get(k, 0), -sum(len(b["s"]) for b in E[k]["d"]), len(k)))
+    # commonness: how often a word turns up in Tatoeba, then KRDict's learner
+    # level (beginner words first), then richer entries
+    ranked = sorted(E, key=lambda k: (-counts.get(k, 0), E[k].get("lv", 9),
+                                      -sum(len(b["s"]) for b in E[k]["d"]), len(k)))
     for i, k in enumerate(ranked):
-        if counts.get(k):
+        if counts.get(k) or E[k].get("lv"):
             E[k]["f"] = i + 1
     return sorted(E.values(), key=lambda e: (e.get("f", 10**7), e["h"]))
 

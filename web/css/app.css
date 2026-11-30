@@ -669,3 +669,4 @@ a.dx-t:hover { color: var(--accent); }
 /* dictionary offline downloads (Saved → Settings) */
 #dict-off .dict-off-row .txt b .han { font-weight: 500; color: var(--muted); margin-left: 4px; }
 .dict-off { font-size: 13px; margin: 2px 4px 10px; }
+.dn { display: block; font-size: 13px; color: var(--muted); margin-top: 2px; }
