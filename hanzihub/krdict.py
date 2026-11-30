@@ -194,12 +194,19 @@ def _view(root) -> dict | None:
 def stage_view(c: Client):
     codes = []
     seen = set()
+    rank = {"초급": 0, "중급": 1, "고급": 2}
     with open(OUT / "list.jsonl", encoding="utf-8") as f:
         for line in f:
-            code = json.loads(line)["code"]
-            if code not in seen:
-                seen.add(code)
-                codes.append(code)
+            try:
+                it = json.loads(line)
+            except ValueError:
+                continue
+            if it["code"] not in seen:
+                seen.add(it["code"])
+                codes.append((rank.get(it["grade"], 3), it["code"]))
+    # beginner words first, then intermediate …: a run cut short by the
+    # daily limit has already fetched the words learners look up most
+    codes = [code for _, code in sorted(codes, key=lambda x: x[0])]
     vf = OUT / "view.jsonl"
     have = set()
     if vf.exists():
