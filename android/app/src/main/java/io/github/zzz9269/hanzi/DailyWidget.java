@@ -45,7 +45,8 @@ public class DailyWidget extends AppWidgetProvider {
     @Override
     public void onReceive(Context ctx, Intent intent) {
         String a = intent.getAction();
-        if (Intent.ACTION_TIMEZONE_CHANGED.equals(a) || Intent.ACTION_TIME_CHANGED.equals(a)) {
+        if (Intent.ACTION_TIMEZONE_CHANGED.equals(a) || Intent.ACTION_TIME_CHANGED.equals(a)
+                || Intent.ACTION_MY_PACKAGE_REPLACED.equals(a)) {     // updated: fetch the new list now
             refreshAll(ctx);
             return;
         }
@@ -60,8 +61,11 @@ public class DailyWidget extends AppWidgetProvider {
 
     private static void refresh(Context ctx, AppWidgetManager mgr, int[] ids) {
         Context app = ctx.getApplicationContext();
-        // v2: rows carry example words (a v1 cache from the first release is ignored)
-        File cache = new File(app.getFilesDir(), "daily-v2.json");
+        // bump the name when the list changes so much that an installed widget
+        // shouldn't wait a week for it: v2 added example words, v3 the
+        // harder words for native speakers (the old file is deleted)
+        File cache = new File(app.getFilesDir(), "daily-v3.json");
+        new File(app.getFilesDir(), "daily-v2.json").delete();
         draw(app, mgr, ids, cache);                       // show what we have now
         scheduleMidnight(app);
         if (cache.exists() && System.currentTimeMillis() - cache.lastModified() < WEEK) return;
