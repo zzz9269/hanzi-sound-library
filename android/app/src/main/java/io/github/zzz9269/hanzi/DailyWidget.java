@@ -122,7 +122,7 @@ public class DailyWidget extends AppWidgetProvider {
                     String p = row.optString(1), j = row.optString(2);
                     readings = p.isEmpty() ? j : (j.isEmpty() ? p : p + "  ·  " + j);
                     meaning = row.optString(3);
-                    open = Uri.parse(SITE + "#/c/" + Uri.encode(ch));
+                    open = Uri.parse(SITE + "#/zh/" + Uri.encode(ch));
                     JSONArray ws = row.optJSONArray(4);
                     for (int k = 0; ws != null && k < Math.min(3, ws.length()); k++) {
                         JSONArray w = ws.getJSONArray(k);
@@ -150,7 +150,7 @@ public class DailyWidget extends AppWidgetProvider {
                 v.setTextViewText(wordIds[k], wordLines[k]);
                 v.setViewVisibility(wordIds[k], words[k] == null ? android.view.View.GONE : android.view.View.VISIBLE);
                 if (words[k] != null) {
-                    Intent wi = inApp(ctx, Uri.parse(SITE + "#/p/" + Uri.encode(words[k])));
+                    Intent wi = inApp(ctx, Uri.parse(SITE + "#/zh/" + Uri.encode(words[k])));
                     v.setOnClickPendingIntent(wordIds[k], PendingIntent.getActivity(ctx, 10 + k, wi,
                             PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
                 }

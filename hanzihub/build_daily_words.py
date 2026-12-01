@@ -7,7 +7,8 @@ everyday text (jieba count ≥ 30) that contain a character native speakers
 rarely write, ranked 3,500–6,500 by how often it occurs (躊躇, 蒞臨, 執拗,
 千里迢迢). The rare character is the character of the day, with up to three
 such words, commonest first. Literary, archaic, vulgar and technical senses
-(CC-CEDICT labels) and chemistry characters are left out. Frequencies come
+(CC-CEDICT labels), sound words and particles, and chemistry characters are
+left out. Frequencies come
 from jieba's dictionary, which is only installed locally, so the result is
 committed as hanzihub/data/daily_words.json and build_web reads that file
 (CI has no jieba).
@@ -109,6 +110,9 @@ _TECH = re.compile(r"\((chemistry|botany|zoology|medicine|geology|physics|math|m
                    r"dialect|Tw|Cantonese|old|archaic|loanword|onom)", re.I)
 _LITERARY = re.compile(r"\((literary|classical|archaic|old|vulgar|derog|offensive)", re.I)
 _CHEM = re.compile(r"chemical|chemistry|element|\(chem|compound|radical", re.I)
+# sound words and particles: no meaning worth learning (嘁, 嘁嘁喳喳, 噗)
+_SOUND = re.compile(r"\(onom|onomatop|sound|phonetic|particle|interj|exclamation|"
+                    r"chirp|chatter|twitter|buzz", re.I)
 
 
 def hard_gloss(g: str) -> str:
@@ -142,11 +146,13 @@ def build() -> dict:
     rank = {c: i for i, c in enumerate(order)}
 
     def rare(c):
-        return RARE[0] <= rank.get(c, 1 << 30) < RARE[1] and             not any(_CHEM.search(g) for _, _, g in ced.get(c, []))
+        return RARE[0] <= rank.get(c, 1 << 30) < RARE[1] and             not any(_CHEM.search(g) or _SOUND.search(g) for _, _, g in ced.get(c, []))
 
     by_char = defaultdict(list)
     for w, n in freq.items():
         if not 2 <= len(w) <= 4 or n < MIN_WORD or w not in ced:
+            continue
+        if any(_SOUND.search(g) for _, _, g in ced[w]) or                 (len(w) == 4 and w[0] == w[1] and w[2] == w[3]):     # AABB: 嘰嘰喳喳
             continue
         hard = [c for c in w if rare(c)]
         if hard:

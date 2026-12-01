@@ -1107,13 +1107,13 @@ function homeView() {
     if (!$("#daily")) return;
     if (!row) { $("#daily").hidden = true; return; }
     const [ch, man, can, meaning, words] = row;
-    $("#daily-link").href = `#/c/${enc(ch)}`;
+    $("#daily-link").href = `#/zh/${enc(ch)}`;
     $("#daily-g").textContent = ch;
     $("#daily-r").textContent = [man, can].filter(Boolean).join("  ·  ");
     $("#daily-d").textContent = meaning || "";
-    // each word opens the phrase page (readings in every variety)
+    // the character and each word open their dictionary entries
     $("#daily-w").innerHTML = (words || []).map(([w, py, gl]) =>
-      `<a class="daily-word" href="#/p/${enc(w)}"><span class="han">${esc(w)}</span> <span class="ipa">${esc(py)}</span> <span class="muted">${esc(gl)}</span></a>`).join("");
+      `<a class="daily-word" href="#/zh/${enc(w)}"><span class="han">${esc(w)}</span> <span class="ipa">${esc(py)}</span> <span class="muted">${esc(gl)}</span></a>`).join("");
   });
 }
 
@@ -1226,6 +1226,14 @@ function blockHTML(b, lang, ownForms = false) {
       <span class="dg">${esc(s.g)}</span>${s.n ? `<span class="dn">${esc(s.n)}</span>` : ""}
       ${(s.x || []).map((x) => exampleHTML(x, lang)).join("")}</li>`).join("");
   return `<div class="dblock"><div class="dsrc"><b>${esc(b.src)}</b>${b.r ? ` · <span class="dsrc-r">${esc(b.r)}</span>` : ""}${b.p ? ` · <i>${esc(b.p)}</i>` : ""}</div>${forms}<ol class="dsenses">${senses}</ol></div>`;
+}
+
+/** #/zh/<word>: that word's Chinese dictionary entry (the character of the
+ *  day links here, also from the Android widget), else a dictionary search. */
+async function zhEntry(word) {
+  view.innerHTML = `<div class="loading"><span class="spinner"></span>Loading…</div>`;
+  const ref = (await dictReady()) ? await X.lookup(word, "zh") : null;
+  location.replace(ref ? `#/w/${ref}` : `#/dict/${enc(word)}`);
 }
 
 async function wordView(ref) {
@@ -1411,6 +1419,7 @@ async function route() {
     else if (kind === "saved") { setTab("saved"); qbox.value = ""; await savedView(); }
     else if (kind === "dict") { setTab("dict"); qbox.value = ""; await dictView(arg); }
     else if (kind === "w" && arg) { setTab("dict"); qbox.value = ""; await wordView(arg); }
+    else if (kind === "zh" && arg) { setTab("dict"); qbox.value = ""; await zhEntry(arg); }
     else if (!kind) { setTab("home"); qbox.value = ""; homeView(); }
     else { setTab(""); qbox.value = ""; notFound(raw); }
   } catch (err) {
