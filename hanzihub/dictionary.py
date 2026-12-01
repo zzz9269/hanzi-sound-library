@@ -771,9 +771,20 @@ def krdict_merge(E: dict, src: Path) -> int:
         e["d"].insert(sum(1 for b in e["d"] if b["src"] == "KRDict"), block)
         if lv < e.get("lv", 9):
             e["lv"] = lv
-        for idm in v.get("idioms", [])[:6]:
-            if idm.get("en") and len(e.get("id", [])) < 6:
-                e.setdefault("id", []).append({"w": idm["w"], "g": idm["en"], "u": idm.get("unit", "")})
+        # an idiom with several senses comes once per sense: keep its first.
+        # KRDict's short English is word for word ("eat and fall off"), so
+        # the English definition goes under it as the meaning
+        for idm in v.get("idioms", []):
+            ids = e.setdefault("id", [])
+            if len(ids) >= 6:
+                break
+            if (idm.get("en") or idm.get("dfn")) and not any(i["w"] == idm["w"] for i in ids):
+                i = {"w": idm["w"], "g": idm.get("en") or idm["dfn"], "u": idm.get("unit", "")}
+                if idm.get("en") and idm.get("dfn"):
+                    i["n"] = idm["dfn"]
+                ids.append(i)
+        if not e.get("id"):
+            e.pop("id", None)
         touched.add(w)
         n += 1
     # homographs at the same level come in KRDict's numbering, which isn't by

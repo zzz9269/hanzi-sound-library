@@ -29,7 +29,7 @@ OUT = Path.home() / "hanzi-dict-src" / "krdict"
 API = "https://krdict.korean.go.kr/api/"
 DAILY_CAP = 45_000          # of the API's 50,000, leaving room for the app's own use
 PAUSE = 0.25                # seconds between one worker's requests
-WORKERS = 2                 # requests in flight at once
+WORKERS = 6                 # requests in flight at once
 
 
 class Stop(Exception):

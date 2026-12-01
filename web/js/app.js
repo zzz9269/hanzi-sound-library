@@ -1282,7 +1282,7 @@ async function wordView(ref) {
     <section class="section"><div class="section-head"><h2>Meanings</h2></div>
       <div class="card pad">${blocks.map((b) => blockHTML(b, lang, perBlock)).join("") || `<p class="muted">No definitions.</p>`}</div></section>
     ${e.id?.length ? `<section class="section"><div class="section-head"><h2>Idioms & proverbs</h2><span class="muted" style="font-size:12.5px">KRDict</span></div>
-      <div class="card pad">${e.id.map((i) => `<div class="dx"><span class="dx-t han">${esc(i.w)}</span><div class="dx-e">${esc(i.g)}</div></div>`).join("")}</div></section>` : ""}
+      <div class="card pad">${e.id.map((i) => `<div class="dx"><span class="dx-t han">${esc(i.w)}</span><div class="dx-e">${esc(i.g)}${i.n ? `<span class="dn">${esc(i.n)}</span>` : ""}</div></div>`).join("")}</div></section>` : ""}
     ${e.x?.length ? `<section class="section"><div class="section-head"><h2>Example sentences</h2><span class="muted" style="font-size:12.5px">Tatoeba</span></div>
       <div class="card pad">${e.x.map((x) => exampleHTML(x, lang)).join("")}</div></section>` : ""}
     ${chars.length ? `<section class="section"><div class="section-head"><h2>Characters</h2><span class="muted" style="font-size:12.5px">how each sounds, in every variety</span></div>
