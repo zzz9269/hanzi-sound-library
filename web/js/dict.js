@@ -100,22 +100,23 @@ export async function search(q, { limit = 60, langs = null } = {}) {
   const one = Array.from(k).length === 1;
   const jobs = [];                                   // [lang, key]
   for (const l of L) {
-    jobs.push([l, k]);
+    jobs.push([l, k, 0]);
     const alt = l === "ja" ? META.kj : l === "zh" ? META.hz : null;
-    for (const v of variants(k, alt)) jobs.push([l, v]);
+    for (const v of variants(k, alt)) jobs.push([l, v, 1]);
   }
   const files = await Promise.all(jobs.map(([l, key]) =>
     get(`${one ? "x1" : "x"}/${l}/${one ? bucket(key, META.buckets1 || 256) : bucket(key)}.json`)));
   const exact = [], prefix = [];
-  jobs.forEach(([lang, key], n) => {
+  // a converted spelling's hits rank after the hits for what was typed
+  jobs.forEach(([lang, key, alt = 0], n) => {
     const f = files[n] || {};
     if (one) {
       const hit = f[key] || {};
-      for (const c of hit.e || []) exact.push([c % 5, Math.floor(c / 5), lang]);
+      for (const c of hit.e || []) exact.push([alt * 5 + c % 5, Math.floor(c / 5), lang]);
       for (const id of hit.p || []) prefix.push([0, id, lang]);
       return;
     }
-    for (const c of f[key] || []) exact.push([c % 5, Math.floor(c / 5), lang]);
+    for (const c of f[key] || []) exact.push([alt * 5 + c % 5, Math.floor(c / 5), lang]);
     const keys = Object.keys(f).filter((x) => x !== key && x.startsWith(key));
     keys.sort((x, y) => x.length - y.length);
     for (const x of keys) for (const c of f[x]) if (c % 5 < 2) prefix.push([x.length, Math.floor(c / 5), lang]);
