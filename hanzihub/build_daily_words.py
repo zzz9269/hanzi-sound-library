@@ -1,10 +1,14 @@
 """Example words for the character of the day (home page + Android widget).
 
-For each of the 3,500 common characters: up to three everyday words that
-contain it, most frequent first, each with its Mandarin reading and a short
-CC-CEDICT gloss. Frequencies come from jieba's dictionary, which is only
-installed locally, so the result is committed as hanzihub/data/daily_words.json
-and build_web reads that file (CI has no jieba).
+Pitched at native speakers (the user asked for words they wouldn't meet every
+day): characters ranked 800–5,000 in the 通用规范汉字表, each with up to two
+four-character idioms and then less common words, all within a frequency band
+that leaves out everyday vocabulary. A character makes the list only with two
+or more words, one of them an idiom. Each word has its Mandarin reading and a
+short CC-CEDICT gloss (the figurative sense for idioms). Frequencies come from
+jieba's dictionary, which is only installed locally, so the result is
+committed as hanzihub/data/daily_words.json and build_web reads that file
+(CI has no jieba).
 
     python -m hanzihub.build_daily_words
 """
@@ -94,37 +98,75 @@ def jieba_freq() -> dict[str, int]:
     return out
 
 
+CHARS = (800, 5000)          # 通用规范汉字表 ranks: past the everyday characters
+IDIOM_FREQ = (5, 250)        # jieba counts: real idioms, not the ones heard daily
+WORD_FREQ = (20, 600)        # other words: known, but not everyday
+# subject labels that make a dull or unreliable word of the day
+_TECH = re.compile(r"\((chemistry|botany|zoology|medicine|geology|physics|math|mathematics|"
+                   r"biology|anatomy|computing|pharm|TCM|chem|mineralogy|astronomy|Buddhism|"
+                   r"Taoism|military|law|finance|electricity|linguistics|music|sports|slang|"
+                   r"dialect|Tw|Cantonese|old|archaic|loanword|onom)", re.I)
+
+
+def hard_gloss(g: str) -> str:
+    """A short English gloss; for an idiom its figurative sense."""
+    if _TECH.search(g.split("/")[0]):
+        return ""
+    m = re.search(r"fig\. ([^/;]+)", g)
+    if m:
+        s = _PAREN.sub("", m.group(1)).strip()
+        return s if len(s) <= 40 else ""
+    for sense in g.split("/"):
+        s = re.sub(r"^\((idiom|literary|formal|classical)\)\s*", "", sense.split(";")[0].strip())
+        if not s or _SKIP.match(s) or s[0].isupper() or s.startswith("lit."):
+            continue
+        s = re.sub(r"^(to |a |an |the )", "", _PAREN.sub("", s).strip())
+        if s and len(s) <= 40 and not re.search(r"[㐀-鿿]", s):
+            return s
+    return ""
+
+
 def build() -> dict:
     from pypinyin import Style, pinyin
     ced = cedict_entries()
     freq = jieba_freq()
     tgh = json.loads(TGH.read_text("utf-8"))
-    common = sorted(tgh, key=tgh.get)[:3500]
-    want = set(common)
+    chars = sorted(tgh, key=tgh.get)[CHARS[0]:CHARS[1]]
+    want = set(chars)
+    lo = min(IDIOM_FREQ[0], WORD_FREQ[0])
+    hi = max(IDIOM_FREQ[1], WORD_FREQ[1])
     by_char = defaultdict(list)
     for w, n in freq.items():
-        if 2 <= len(w) <= 3 and n >= 50:
+        if 2 <= len(w) <= 4 and lo <= n <= hi and w in ced:
             for c in set(w) & want:
                 by_char[c].append((n, w))
+
+    def is_idiom(w):
+        return len(w) == 4 and any("(idiom)" in g for _, _, g in ced[w])
+
     out = {}
-    for c in common:
+    for c in chars:
+        cands = sorted(by_char.get(c, []), reverse=True)
+        idioms = [x for x in cands if is_idiom(x[1]) and IDIOM_FREQ[0] <= x[0] <= IDIOM_FREQ[1]][:2]
+        others = [x for x in cands if not is_idiom(x[1]) and WORD_FREQ[0] <= x[0] <= WORD_FREQ[1]]
         words = []
-        for n, w in sorted(by_char.get(c, []), reverse=True):
+        for n, w in idioms + others:
             # form, reading and gloss all come from one CC-CEDICT entry; where
-            # a word has several readings (肚子 dǔzi tripe / dùzi belly), take
-            # the one pypinyin also gives, else CEDICT's first usable one
+            # a word has several readings, take the one pypinyin also gives,
+            # else CEDICT's first usable one
             guess = "".join(s[0] for s in pinyin(w, style=Style.TONE))
-            cands = [(t, p, short_gloss(g)) for t, p, g in ced.get(w, [])]
-            cands = [x for x in cands if x[1] and x[2]]
-            if not cands:
+            opts = [(t, p, hard_gloss(g)) for t, p, g in ced.get(w, [])]
+            opts = [x for x in opts if x[1] and x[2]]
+            if not opts:
                 continue
-            trad, py, g = next((x for x in cands if x[1] == guess), cands[0])
+            trad, py, g = next((x for x in opts if x[1] == guess), opts[0])
             if any(trad == x[0] for x in words):
                 continue
             words.append([trad, py, g])
             if len(words) == 3:
                 break
-        if words:
+        idiom_forms = {ced[w][0][0] for _, w in idioms} | {t for _, w in idioms for t, _, _ in ced[w]}
+        if len(words) >= 2 and any(x[0] in idiom_forms for x in words):
             out[c] = words
     return out
 
