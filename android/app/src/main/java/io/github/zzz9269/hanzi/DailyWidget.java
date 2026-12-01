@@ -45,8 +45,12 @@ public class DailyWidget extends AppWidgetProvider {
     @Override
     public void onReceive(Context ctx, Intent intent) {
         String a = intent.getAction();
+        if (Intent.ACTION_MY_PACKAGE_REPLACED.equals(a)) {
+            // the app was updated: drop the saved list so the newest is fetched now
+            new File(ctx.getApplicationContext().getFilesDir(), "daily-v3.json").delete();
+        }
         if (Intent.ACTION_TIMEZONE_CHANGED.equals(a) || Intent.ACTION_TIME_CHANGED.equals(a)
-                || Intent.ACTION_MY_PACKAGE_REPLACED.equals(a)) {     // updated: fetch the new list now
+                || Intent.ACTION_MY_PACKAGE_REPLACED.equals(a)) {
             refreshAll(ctx);
             return;
         }
