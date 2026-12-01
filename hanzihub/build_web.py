@@ -1030,8 +1030,8 @@ def build(out: Path = OUT, verbose=True):
     # Character of the day, shared by the home page and the Android widget
     # (android/): days[(localDay * 7919) % len(days)], where localDay counts
     # local-midnight days since 1970-01-01. One row per common character that
-    # has example words (hanzihub/data/daily_words.json: idioms and less
-    # common words, pitched at native speakers):
+    # has example words (hanzihub/data/daily_words.json: everyday words with
+    # a character native speakers rarely write):
     # [traditional char, Mandarin, Cantonese, meaning, [[word, pinyin, gloss]…]].
     # The list doesn't depend on the date, so it never goes stale.
     def _first_t(e, col):
@@ -1049,7 +1049,7 @@ def build(out: Path = OUT, verbose=True):
         t = ak.s2t_text(c)
         t = t if len(t) == 1 else c
         e = shards[f"{ord(t) >> 8:x}"].get(t) or shards[f"{ord(c) >> 8:x}"].get(c)
-        if len(words) < 2 or not e:
+        if not words or not e:
             continue
         days.append([t if shards[f"{ord(t) >> 8:x}"].get(t) else c,
                      _first_t(e, "Mandarin"), _first_t(e, "Cantonese"), e.get("d", ""), words])

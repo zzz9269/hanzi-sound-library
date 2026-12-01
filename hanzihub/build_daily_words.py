@@ -1,12 +1,14 @@
 """Example words for the character of the day (home page + Android widget).
 
-Pitched at native speakers (the user asked for words they wouldn't meet every
-day): characters ranked 800–5,000 in the 通用规范汉字表, each with up to two
-four-character idioms and then less common words, all within a frequency band
-that leaves out everyday vocabulary. A character makes the list only with two
-or more words, one of them an idiom. Each word has its Mandarin reading and a
-short CC-CEDICT gloss (the figurative sense for idioms). Frequencies come from
-jieba's dictionary, which is only installed locally, so the result is
+Pitched at native speakers (the user's own words: "words that native speakers
+may have a harder time remembering/deciphering but are still used in everyday
+speech/text, not 文言 or overly technical terms"): words common enough in
+everyday text (jieba count ≥ 30) that contain a character native speakers
+rarely write, ranked 3,500–6,500 by how often it occurs (躊躇, 蒞臨, 執拗,
+千里迢迢). The rare character is the character of the day, with up to three
+such words, commonest first. Literary, archaic, vulgar and technical senses
+(CC-CEDICT labels) and chemistry characters are left out. Frequencies come
+from jieba's dictionary, which is only installed locally, so the result is
 committed as hanzihub/data/daily_words.json and build_web reads that file
 (CI has no jieba).
 
@@ -98,14 +100,15 @@ def jieba_freq() -> dict[str, int]:
     return out
 
 
-CHARS = (800, 5000)          # 通用规范汉字表 ranks: past the everyday characters
-IDIOM_FREQ = (5, 250)        # jieba counts: real idioms, not the ones heard daily
-WORD_FREQ = (20, 600)        # other words: known, but not everyday
+RARE = (3500, 6500)          # character frequency ranks a native rarely writes
+MIN_WORD = 30                # jieba count: the word is still in everyday use
 # subject labels that make a dull or unreliable word of the day
 _TECH = re.compile(r"\((chemistry|botany|zoology|medicine|geology|physics|math|mathematics|"
                    r"biology|anatomy|computing|pharm|TCM|chem|mineralogy|astronomy|Buddhism|"
                    r"Taoism|military|law|finance|electricity|linguistics|music|sports|slang|"
                    r"dialect|Tw|Cantonese|old|archaic|loanword|onom)", re.I)
+_LITERARY = re.compile(r"\((literary|classical|archaic|old|vulgar|derog|offensive)", re.I)
+_CHEM = re.compile(r"chemical|chemistry|element|\(chem|compound|radical", re.I)
 
 
 def hard_gloss(g: str) -> str:
@@ -127,35 +130,36 @@ def hard_gloss(g: str) -> str:
 
 
 def build() -> dict:
+    from collections import Counter
     from pypinyin import Style, pinyin
     ced = cedict_entries()
     freq = jieba_freq()
-    tgh = json.loads(TGH.read_text("utf-8"))
-    chars = sorted(tgh, key=tgh.get)[CHARS[0]:CHARS[1]]
-    want = set(chars)
-    lo = min(IDIOM_FREQ[0], WORD_FREQ[0])
-    hi = max(IDIOM_FREQ[1], WORD_FREQ[1])
+    cf = Counter()
+    for w, n in freq.items():
+        for c in w:
+            cf[c] += n
+    order = [c for c, _ in cf.most_common() if "一" <= c <= "鿿"]
+    rank = {c: i for i, c in enumerate(order)}
+
+    def rare(c):
+        return RARE[0] <= rank.get(c, 1 << 30) < RARE[1] and             not any(_CHEM.search(g) for _, _, g in ced.get(c, []))
+
     by_char = defaultdict(list)
     for w, n in freq.items():
-        if 2 <= len(w) <= 4 and lo <= n <= hi and w in ced:
-            for c in set(w) & want:
-                by_char[c].append((n, w))
-
-    def is_idiom(w):
-        return len(w) == 4 and any("(idiom)" in g for _, _, g in ced[w])
-
+        if not 2 <= len(w) <= 4 or n < MIN_WORD or w not in ced:
+            continue
+        hard = [c for c in w if rare(c)]
+        if hard:
+            by_char[max(hard, key=rank.get)].append((n, w))
     out = {}
-    for c in chars:
-        cands = sorted(by_char.get(c, []), reverse=True)
-        idioms = [x for x in cands if is_idiom(x[1]) and IDIOM_FREQ[0] <= x[0] <= IDIOM_FREQ[1]][:2]
-        others = [x for x in cands if not is_idiom(x[1]) and WORD_FREQ[0] <= x[0] <= WORD_FREQ[1]]
+    for c in sorted(by_char, key=rank.get):
         words = []
-        for n, w in idioms + others:
+        for n, w in sorted(by_char[c], reverse=True):
             # form, reading and gloss all come from one CC-CEDICT entry; where
             # a word has several readings, take the one pypinyin also gives,
             # else CEDICT's first usable one
             guess = "".join(s[0] for s in pinyin(w, style=Style.TONE))
-            opts = [(t, p, hard_gloss(g)) for t, p, g in ced.get(w, [])]
+            opts = [(t, p, hard_gloss(g)) for t, p, g in ced[w] if not _LITERARY.search(g)]
             opts = [x for x in opts if x[1] and x[2]]
             if not opts:
                 continue
@@ -165,8 +169,7 @@ def build() -> dict:
             words.append([trad, py, g])
             if len(words) == 3:
                 break
-        idiom_forms = {ced[w][0][0] for _, w in idioms} | {t for _, w in idioms for t, _, _ in ced[w]}
-        if len(words) >= 2 and any(x[0] in idiom_forms for x in words):
+        if words:
             out[c] = words
     return out
 
