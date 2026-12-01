@@ -72,30 +72,53 @@ export function bucket(key, n = META?.buckets || 2048) {
 
 const parseRef = (ref) => ({ lang: ref.slice(0, 2), id: +ref.slice(2) });
 
+/** Other spellings of a query in Chinese characters, from dict.json's
+ *  tables: as Japanese kanji for Japanese (學校 → 学校, 气 → 気), as
+ *  traditional characters for Chinese (駅 → 驛). Converted forms first. */
+export function variants(k, table) {
+  if (!table || !/[㐀-鿿]/.test(k)) return [];
+  let out = [""];
+  for (const ch of Array.from(k)) {
+    const opts = [...Array.from(table[ch] || ""), ch];
+    const next = [];
+    for (const pre of out) for (const o of opts) if (next.length < 16) next.push(pre + o);
+    out = next;
+  }
+  return out.filter((v) => v !== k).slice(0, 8);
+}
+
 /** Refs for a query, best first: exact key matches ranked by score (headword,
  *  then other spellings and readings, then English) and commonness, then keys
- *  that start with the query. ``langs`` limits the languages searched. */
+ *  that start with the query. ``langs`` limits the languages searched.
+ *  Japanese is also searched with the query's kanji spellings, Chinese with
+ *  the traditional spellings of Japanese kanji (see variants). */
 export async function search(q, { limit = 60, langs = null } = {}) {
   const k = fold(q);
   if (!k) return [];
   status.offlineMiss = false;
   const L = (langs || Object.keys(META.langs)).filter((l) => META.langs[l]);
   const one = Array.from(k).length === 1;
-  const b = one ? bucket(k, META.buckets1 || 256) : bucket(k);
-  const files = await Promise.all(L.map((l) => get(`${one ? "x1" : "x"}/${l}/${b}.json`)));
+  const jobs = [];                                   // [lang, key]
+  for (const l of L) {
+    jobs.push([l, k]);
+    const alt = l === "ja" ? META.kj : l === "zh" ? META.hz : null;
+    for (const v of variants(k, alt)) jobs.push([l, v]);
+  }
+  const files = await Promise.all(jobs.map(([l, key]) =>
+    get(`${one ? "x1" : "x"}/${l}/${one ? bucket(key, META.buckets1 || 256) : bucket(key)}.json`)));
   const exact = [], prefix = [];
-  L.forEach((lang, n) => {
+  jobs.forEach(([lang, key], n) => {
     const f = files[n] || {};
     if (one) {
-      const hit = f[k] || {};
+      const hit = f[key] || {};
       for (const c of hit.e || []) exact.push([c % 5, Math.floor(c / 5), lang]);
       for (const id of hit.p || []) prefix.push([0, id, lang]);
       return;
     }
-    for (const c of f[k] || []) exact.push([c % 5, Math.floor(c / 5), lang]);
-    const keys = Object.keys(f).filter((key) => key !== k && key.startsWith(k));
+    for (const c of f[key] || []) exact.push([c % 5, Math.floor(c / 5), lang]);
+    const keys = Object.keys(f).filter((x) => x !== key && x.startsWith(key));
     keys.sort((x, y) => x.length - y.length);
-    for (const key of keys) for (const c of f[key]) if (c % 5 < 2) prefix.push([key.length, Math.floor(c / 5), lang]);
+    for (const x of keys) for (const c of f[x]) if (c % 5 < 2) prefix.push([x.length, Math.floor(c / 5), lang]);
   });
   exact.sort((x, y) => x[0] - y[0] || x[1] - y[1]);
   prefix.sort((x, y) => x[1] - y[1]);                 // commonest first

@@ -36,6 +36,32 @@ def test_fold_and_bucket_match_js():
     assert json.loads(out) == [[fold(x), bucket(fold(x)), bucket(fold(x), 256)] for x in SAMPLES]
 
 
+def test_kanji_variants_table():
+    # Chinese characters → the Japanese kanji the Japanese index uses
+    d = json.loads((ROOT / "hanzihub" / "data" / "kanji_variants.json").read_text("utf-8"))
+    kj, hz = d["kj"], d["hz"]
+    assert kj["學"] == "学" and kj["气"] == "気" and kj["广"] == "広" and kj["铁"] == "鉄"
+    assert set(kj["发"]) == {"発", "髪"}
+    assert "国" not in kj                      # already the Japanese form
+    assert hz["駅"] == "驛" and hz["気"] == "氣"
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="needs node")
+def test_search_variants_js():
+    url = (ROOT / "web" / "js" / "dict.js").as_uri()
+    d = json.loads((ROOT / "hanzihub" / "data" / "kanji_variants.json").read_text("utf-8"))
+    js = (f"import {{ variants }} from {json.dumps(url)};"
+          f"const t = {json.dumps(d['kj'], ensure_ascii=False)};"
+          "console.log(JSON.stringify([variants('學校', t), variants('发明', t), variants('国', t),"
+          " variants('hello', t)]));")
+    out = subprocess.run(["node", "--input-type=module", "-e", js], capture_output=True,
+                         text=True, encoding="utf-8", check=True).stdout
+    v = json.loads(out)
+    assert v[0] == ["学校"]
+    assert v[1][0] == "発明" and "髪明" in v[1]
+    assert v[2] == [] and v[3] == []
+
+
 @pytest.mark.parametrize("kana, rom", [
     ("たべる", "taberu"), ("きょう", "kyou"), ("がっこう", "gakkou"), ("しんぶん", "shinbun"),
     ("コーヒー", "koohii"), ("ちょっと", "chotto"), ("まっちゃ", "matcha"), ("き", "ki"),
