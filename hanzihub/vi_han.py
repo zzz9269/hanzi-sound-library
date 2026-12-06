@@ -141,3 +141,65 @@ def descendants(src: Path) -> dict[str, set[str]]:
                     if _HAN.match(han):
                         out.setdefault(ds["word"].strip().lower(), set()).add(han)
     return out
+
+
+# ------------------------------------------------- Nôm Na Việt word list --
+# rime-nom-viet (MIT, © 2025 Nôm Na Việt), an input-method word list:
+# ~/hanzi-dict-src/rime-nom-viet/nom_viet.dict.yaml, pinned by its COMMIT
+# file. Nôm has no standard spelling, and the list agrees with Wiktionary only
+# about 6 times in 10, so it is used only for words Wiktionary gives nothing
+# for, only when exactly one of its spellings passes the reading check, and
+# it is labelled with its source.
+NNV_LABEL = "Nôm · Nôm Na Việt"
+
+
+def telex_syllable(tok: str) -> str:
+    """Telex with the tone key anywhere (``boojc`` → ``bộc``)."""
+    def ok(v):          # f j w z aren't Vietnamese letters: a tone key left in
+        return v if v and not re.search(r"[fjwz]", v) else ""
+    v = ok(telex_to_vietnamese(tok))
+    if v:
+        return v
+    for i, ch in enumerate(tok):
+        if i > 0 and ch in "sfrxj":
+            v = ok(telex_to_vietnamese(tok[:i] + tok[i + 1:] + ch))
+            if v:
+                return v
+    return ""
+
+
+def word_key(word: str) -> str:
+    return " ".join(syl_key(s) for s in syllables(word))
+
+
+def nnv_words(path: Path) -> dict[str, set[str]]:
+    """quốc ngữ word key → the Nôm Na Việt spellings of words of 2+ syllables."""
+    out: dict[str, set[str]] = {}
+    if not path.exists():
+        return out
+    body = path.read_text("utf-8").split("\n...\n", 1)[-1]
+    for line in body.splitlines():
+        r = line.split("\t")
+        if len(r) < 2 or " " not in r[1] or not _HAN.match(r[0]):
+            continue
+        syl = [telex_syllable(t) for t in r[1].split()]
+        if all(syl) and len(syl) == len(r[0]):
+            out.setdefault(" ".join(syl_key(s) for s in syl), set()).add(r[0])
+    return out
+
+
+def nom_readings(R: dict[str, set[str]], kaikki_vi: Path) -> dict[str, set[str]]:
+    """R plus Wiktionary's own Nôm for one-syllable words (mây → 𩄲): what a
+    Nôm character can be read as."""
+    out = {c: set(v) for c, v in R.items()}
+    with open(kaikki_vi, encoding="utf-8") as f:
+        for line in f:
+            d = json.loads(line)
+            w = d.get("word") or ""
+            if len(syllables(w)) != 1 or d.get("pos") == "romanization":
+                continue
+            for fm in d.get("forms") or []:
+                c = fm.get("form", "")
+                if "CJK" in (fm.get("tags") or []) and len(c) == 1:
+                    out.setdefault(c, set()).add(syl_key(w))
+    return out

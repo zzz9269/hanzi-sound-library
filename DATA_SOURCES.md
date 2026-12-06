@@ -37,6 +37,7 @@ them. Every definition block in an entry names the source it came from.
 | **한국어기초사전 Korean Basic Dictionary** (National Institute of Korean Language), via its Open API | Korean words, English definitions, hanja, learner levels, standard pronunciation, example phrases and sentences, idioms | <https://krdict.korean.go.kr> | CC BY-SA 2.0 KR |
 | **Tatoeba** | example sentences with English translations | <https://tatoeba.org> | CC BY 2.0 FR |
 | **jieba** word frequencies | ordering Chinese results, matching sentences to words | <https://github.com/fxsjy/jieba> | MIT |
+| **Nôm Na Việt** word list ([rime-nom-viet](https://github.com/nomnaviet/rime-nom-viet), © 2025 Nôm Na Việt) | chữ Nôm for about 450 native Vietnamese words Wiktionary has none for (hôm nay 𣋚𫢩), labelled "Nôm · Nôm Na Việt"; kept only when exactly one of its spellings has every character read as its syllable | <https://github.com/nomnaviet/rime-nom-viet> | MIT (notice below) |
 
 Services the app calls at run time, for display only (nothing is stored in the
 dataset): Wiktionary, JapanDict, koreanhanja.app, the Nôm Foundation lookup,
@@ -45,3 +46,27 @@ Google Cloud Text-to-Speech / Translation (needs your own key).
 
 If you are a rights holder and something here should be credited differently
 or removed, please open an issue.
+
+### Nôm Na Việt word list licence
+
+MIT License
+
+Copyright (c) 2025 Nôm Na Việt
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

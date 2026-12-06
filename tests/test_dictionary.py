@@ -214,3 +214,14 @@ def test_vi_han_reading_check():
     assert vi_han.fits("hải nhan", "海顏", R, own=True)   # … allowed only from the word's own entry
     d = {"etymology_templates": [{"name": "vi-etym-sino", "args": {"1": "海", "2": "sea", "3": "產", "4": "product"}}]}
     assert vi_han.etym_han(d) == "海產"
+
+
+def test_nnv_telex_and_check():
+    from hanzihub import vi_han
+    assert vi_han.telex_syllable("hoom") == "hôm"
+    assert vi_han.telex_syllable("boojc") == "bộc"            # tone key mid-syllable
+    assert vi_han.word_key("hôm nay") == vi_han.word_key("Hôm Nay")
+    R = {"𣋚": {vi_han.syl_key("hôm")}, "𫢩": {vi_han.syl_key("nay")},
+         "𩄲": {vi_han.syl_key("mây")}, "𩄎": {vi_han.syl_key("mưa")}}
+    assert vi_han.fits("hôm nay", "𣋚𫢩", R)
+    assert not vi_han.fits("mây mưa", "𩄎𩄲", R)              # swapped: rejected

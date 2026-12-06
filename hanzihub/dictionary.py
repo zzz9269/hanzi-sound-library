@@ -819,6 +819,12 @@ def krdict_merge(E: dict, src: Path) -> int:
     return n
 
 
+# etymology sources that are Chinese (a Sino-Vietnamese word, not a loanword)
+_VI_HAN_SOURCES = {"zh", "ltc", "och", "lzh", "cmn", "yue", "nan", "hak", "wuu", "sit", "vi", "mkh", "aav",
+                   "mkh-vie", "tai", "None", None}
+NNV_FILE = DEFAULT_SRC / "rime-nom-viet" / "nom_viet.dict.yaml"
+
+
 def build_wikt(lang: str, src: Path):
     """Korean and Vietnamese, from English Wiktionary. Hanja (ko) and chữ Hán /
     chữ Nôm (vi) come from the entry's own forms; romanisation (ko, Revised
@@ -873,6 +879,10 @@ def build_wikt(lang: str, src: Path):
         if lang == "vi" and d.get("pos") != "romanization":
             if vi_han.etym_han(d):
                 block["_e"] = 1               # has its own etymology: no guessing
+            if any(t.get("name") in ("bor", "bor+", "lbor", "der", "der+", "ubor", "translit")
+                   and (t.get("args") or {}).get("2") not in _VI_HAN_SOURCES
+                   for t in d.get("etymology_templates") or []):
+                block["_loan"] = 1            # ti vi < French: no Nôm (卑微 is a pun)
             h = own_han(d, w)
             if h and not any(a[0] == h for a in block.get("a", [])):
                 block.setdefault("a", []).insert(0, [h, "Hán tự"])
@@ -898,11 +908,32 @@ def build_wikt(lang: str, src: Path):
                     b["a"] = [[h, "Hán tự"]]
                 e["a"] = [[h, "Hán tự"]]
                 n += 1
+        # Nôm Na Việt's word list, for native words Wiktionary has no Nôm
+        # for (hôm nay → 𣋚𫢩): one spelling that passes the reading check
+        nnv = vi_han.nnv_words(NNV_FILE)
+        vN = vi_han.nom_readings(vR, src / KAIKKI["vi"]) if nnv else {}
+        m = 0
+        for e in E.values():
+            w = e["h"]
+            if e.get("a") or len(vi_han.syllables(w)) < 2 or re.search(r"[㐀-鿿\d]", w):
+                continue
+            blocks = [b for b in e["d"] if b.get("p") != "romanization"]
+            if not blocks or any(b.get("_e") or b.get("_loan") for b in blocks):
+                continue
+            hs = {h for h in nnv.get(vi_han.word_key(w), ()) if vi_han.fits(w, h, vN)}
+            if len(hs) != 1:
+                continue
+            h = hs.pop()
+            for b in blocks:
+                b["a"] = [[h, vi_han.NNV_LABEL]]
+            e["a"] = [[h, vi_han.NNV_LABEL]]
+            m += 1
         for e in E.values():
             for b in e["d"]:
                 b.pop("_e", None)
+                b.pop("_loan", None)
         print(f"[dict] vi: {sum(1 for e in E.values() if e.get('a')):,} words with chữ Hán/Nôm "
-              f"({n:,} from Chinese entries)")
+              f"({n:,} from Chinese entries, {m:,} from Nôm Na Việt)")
     print(f"[dict] {lang}: {len(E):,} Wiktionary words")
     if lang == "ko":
         krdict_merge(E, src)
