@@ -828,6 +828,19 @@ def build_wikt(lang: str, src: Path):
     han_tags = {"ko": [("hanja",)], "vi": [("Hán-Nôm",), ("CJK",)]}[lang]
     label = {"ko": "hanja", "vi": "Hán Nôm"}[lang]
     E: dict[str, dict] = {}
+    if lang == "vi":
+        from . import vi_han
+        vR, vhz = vi_han.readings(src / KAIKKI["vi"]), vi_han.load_hz()
+
+        def own_han(d, w):
+            """chữ Hán the entry's etymology names (hải sản → 海產), if they fit."""
+            h = vi_han.etym_han(d)
+            if not h:
+                return ""
+            for cand in (h, vi_han.traditional(h, vhz)):
+                if vi_han.fits(w, cand, vR, own=len(vi_han.syllables(w)) > 1):
+                    return cand
+            return ""
     for d in kaikki_lines(src / KAIKKI[lang]):
         w = (d.get("word") or "").strip()
         if not w:
@@ -857,6 +870,39 @@ def build_wikt(lang: str, src: Path):
                 rr = e.setdefault("r", {}).setdefault("rom", [])
                 if form not in rr:
                     rr.append(form)
+        if lang == "vi" and d.get("pos") != "romanization":
+            if vi_han.etym_han(d):
+                block["_e"] = 1               # has its own etymology: no guessing
+            h = own_han(d, w)
+            if h and not any(a[0] == h for a in block.get("a", [])):
+                block.setdefault("a", []).insert(0, [h, "Hán tự"])
+                if not any(a[0] == h for a in e.get("a", [])):
+                    e.setdefault("a", []).insert(0, [h, "Hán tự"])
+    if lang == "vi":
+        # a Chinese entry's "Vietnamese: an toàn (安全)", for words whose own
+        # entry doesn't say: only words of two syllables or more (one syllable
+        # is a homophone too often: cá "fish" is listed under 個), only when
+        # the Chinese entries agree, and only on blocks with no etymology
+        n = 0
+        for w, hs in vi_han.descendants(src / KAIKKI["zh"]).items():
+            keys = [k for k in (w, w.capitalize(), w.title()) if k in E]
+            if len(hs) != 1 or not keys or len(vi_han.syllables(w)) < 2:
+                continue
+            h = next(iter(hs))
+            e = E[keys[0]]
+            if e.get("a") or not vi_han.fits(e["h"], h, vR):
+                continue
+            blocks = [b for b in e["d"] if b.get("p") != "romanization" and not b.get("_e")]
+            if blocks and len(blocks) == sum(1 for b in e["d"] if b.get("p") != "romanization"):
+                for b in blocks:
+                    b["a"] = [[h, "Hán tự"]]
+                e["a"] = [[h, "Hán tự"]]
+                n += 1
+        for e in E.values():
+            for b in e["d"]:
+                b.pop("_e", None)
+        print(f"[dict] vi: {sum(1 for e in E.values() if e.get('a')):,} words with chữ Hán/Nôm "
+              f"({n:,} from Chinese entries)")
     print(f"[dict] {lang}: {len(E):,} Wiktionary words")
     if lang == "ko":
         krdict_merge(E, src)

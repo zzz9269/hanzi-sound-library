@@ -199,3 +199,18 @@ def test_is_romanisation():
         assert f(g, w), (g, w)
     for g, w in [("price", "가격"), ("go", "가다"), ("it", "거"), ("here", "여기"), ("thing", "거"), ("between", "간")]:
         assert not f(g, w), (g, w)
+
+
+def test_vi_han_reading_check():
+    from hanzihub import vi_han
+    assert vi_han.syl_key("hoà") == vi_han.syl_key("hòa")
+    assert vi_han.syl_key("lý") == vi_han.syl_key("lí")
+    R = {"海": {vi_han.syl_key("hải")}, "產": {vi_han.syl_key("sản")}, "鮮": {vi_han.syl_key("tiên")}}
+    assert vi_han.fits("hải sản", "海產", R)
+    assert not vi_han.fits("hải sản", "海鮮", R)          # 海鮮 reads hải tiên
+    assert not vi_han.fits("hải sản", "海", R)            # one character per syllable
+    assert not vi_han.fits("hải sản", "海顏", R)          # 顏: no reading on record …
+    assert vi_han.fits("hải sản", "海顏", R | {"顏": set()}) is False
+    assert vi_han.fits("hải nhan", "海顏", R, own=True)   # … allowed only from the word's own entry
+    d = {"etymology_templates": [{"name": "vi-etym-sino", "args": {"1": "海", "2": "sea", "3": "產", "4": "product"}}]}
+    assert vi_han.etym_han(d) == "海產"
