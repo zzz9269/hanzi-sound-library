@@ -876,6 +876,24 @@ def build_wikt(lang: str, src: Path):
                 rr = e.setdefault("r", {}).setdefault("rom", [])
                 if form not in rr:
                     rr.append(form)
+        if lang == "vi" and re.match(r"[㐀-鿿\U00020000-\U0003ffff]", w):
+            # a character's own entry (𤌄): its quốc ngữ readings, Nôm (chả)
+            # and Sino-Vietnamese (chử), so it isn't shown without Vietnamese
+            r = e.setdefault("r", {})
+            for rel in d.get("related") or []:
+                k = {"nom-reading": "nom", "han-viet-reading": "hv"}.keys() & set(rel.get("tags") or [])
+                if k and rel.get("word"):
+                    lst = r.setdefault({"nom-reading": "nom", "han-viet-reading": "hv"}[k.pop()], [])
+                    if rel["word"] not in lst:
+                        lst.append(rel["word"])
+            for s in senses:
+                m = re.match(r"chữ (Nôm|Hán) form of ([^(“,;]+?)\s*(?:\(|$)", s.get("g", ""))
+                if m:
+                    lst = r.setdefault("nom" if m.group(1) == "Nôm" else "hv", [])
+                    if m.group(2) not in lst:
+                        lst.append(m.group(2))
+            if not r:
+                e.pop("r")
         if lang == "vi" and d.get("pos") != "romanization":
             if vi_han.etym_han(d):
                 block["_e"] = 1               # has its own etymology: no guessing

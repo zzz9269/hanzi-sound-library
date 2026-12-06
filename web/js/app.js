@@ -1270,7 +1270,11 @@ async function wordView(ref) {
     const pr = r.pr?.length ? ` <span class="muted">[${esc(r.pr.join(" / "))}]</span>` : "";
     readings = `<div class="drow"><span class="dlang">Korean<small class="han">한국어</small></span><span class="dread">${esc((r.rom || []).join(" / "))}${pr}</span>${ttsBtn(e.h, "ko-KR", { small: true, label: "Play Korean" })}</div>`;
   } else if (lang === "vi") {
-    readings = `<div class="drow"><span class="dlang">Vietnamese<small>Tiếng Việt</small></span><span class="dread"></span>${ttsBtn(e.h, "vi-VN", { small: true, label: "Play Vietnamese" })}</div>`;
+    // a character's own entry (𤌄): read as Nôm (chả) and as Hán Việt (chử)
+    const qn = [["nom", "Nôm"], ["hv", "Hán Việt"]].filter(([k]) => r[k]?.length);
+    readings = qn.length
+      ? qn.map(([k, name]) => `<div class="drow"><span class="dlang">${name}<small>Tiếng Việt</small></span><span class="dread">${esc(r[k].join(" / "))}</span>${ttsBtn(r[k][0], "vi-VN", { small: true, label: `Play ${r[k][0]}` })}</div>`).join("")
+      : `<div class="drow"><span class="dlang">Vietnamese<small>Tiếng Việt</small></span><span class="dread"></span>${ttsBtn(e.h, "vi-VN", { small: true, label: "Play Vietnamese" })}</div>`;
   }
   // characters: the bridge to each character's pronunciation page
   const hanForms = [e.h, ...(e.a || []).map((a) => a[0])].join("");

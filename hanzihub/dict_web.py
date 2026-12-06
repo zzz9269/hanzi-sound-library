@@ -83,6 +83,8 @@ def _reading(lang: str, e: dict) -> str:
         return " · ".join(x for x in ((r.get("m") or [""])[0], (r.get("y") or [""])[0]) if x)
     if lang == "ja":
         return (r.get("kana") or [""])[0]
+    if r.get("nom") or r.get("hv"):        # a Vietnamese character entry: 𤌄 chả · chử
+        return " · ".join([*r.get("nom", [])[:3], *r.get("hv", [])[:2]])
     # Korean: hanja · romanisation; Vietnamese: chữ Hán / Nôm. When the
     # etymologies disagree (사랑) the list shows none rather than a wrong one.
     forms = {json.dumps(b.get("a") or []) for b in e.get("d", [])}
@@ -98,7 +100,7 @@ def _keys(lang: str, e: dict):
     for form, _ in e.get("a", []):
         yield form, 1
     r = e.get("r", {})
-    for k in ("m", "y", "kana", "rom"):
+    for k in ("m", "y", "kana", "rom", "nom", "hv"):
         for v in r.get(k, []):
             yield v, 1
     best = {}
