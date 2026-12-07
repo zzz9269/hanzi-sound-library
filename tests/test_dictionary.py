@@ -225,3 +225,23 @@ def test_nnv_telex_and_check():
          "𩄲": {vi_han.syl_key("mây")}, "𩄎": {vi_han.syl_key("mưa")}}
     assert vi_han.fits("hôm nay", "𣋚𫢩", R)
     assert not vi_han.fits("mây mưa", "𩄎𩄲", R)              # swapped: rejected
+
+
+def test_split_homographs():
+    from hanzihub.dict_web import _reading, split_homographs
+    blk = lambda g, a=None, src="Wiktionary": {"src": src, "s": [{"g": g}], **({"a": [[a, "hanja"]]} if a else {})}
+    e = {"h": "동화", "d": [blk("children's story", "童話", "KRDict"), blk("assimilation", "同化", "KRDict"),
+                           blk("fairy tale", "童話")], "r": {"rom": ["donghwa"]}, "lv": 2}
+    xs = split_homographs(e)
+    assert [(x["a"][0][0], len(x["d"]), "lv" in x) for x in xs] == [("童話", 2, True), ("同化", 1, False)]
+    # a meaning without hanja joins the spelling whose meaning it shares
+    e = {"h": "편지", "d": [blk("letter", src="KRDict"), blk("letter (written message)", "便紙")], "r": {"rom": ["pyeonji"]}}
+    (x,) = split_homographs(e)
+    assert _reading("ko", x) == "便紙 · pyeonji"
+    # …or stands apart when it shares none (사랑 "love" ≠ 舍廊)
+    e = {"h": "사랑", "d": [blk("love", src="KRDict"), blk("guest room", "舍廊")], "r": {"rom": ["sarang"]}}
+    assert [_reading("ko", x) for x in split_homographs(e)] == ["sarang", "舍廊 · sarang"]
+    # spellings sharing a character are one word's variants
+    e = {"h": "ở", "d": [{"s": [{"g": "at"}], "a": [["於", "Hán Nôm"], ["扵", "Hán Nôm"]]},
+                         {"s": [{"g": "to live"}], "a": [["於", "Hán Nôm"], ["菸", "Hán Nôm"]]}]}
+    assert len(split_homographs(e, "vi")) == 1

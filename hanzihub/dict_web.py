@@ -88,7 +88,7 @@ def _reading(lang: str, e: dict) -> str:
     # Korean: hanja · romanisation; Vietnamese: chữ Hán / Nôm. When the
     # etymologies disagree (사랑) the list shows none rather than a wrong one.
     forms = {json.dumps(b.get("a") or []) for b in e.get("d", [])}
-    han = " ".join(f for f, _ in e.get("a", [])[:2]) if len(forms) == 1 else ""
+    han = " ".join(f for f, _ in e.get("a", [])[:2]) if len(forms) == 1 or e.get("ah") else ""
     return " · ".join(x for x in (han, (r.get("rom") or [""])[0]) if x)
 
 
@@ -121,6 +121,60 @@ def _keys(lang: str, e: dict):
     yield from best.items()
 
 
+_GLOSS_STOP = _STOP | set("being person thing state act way kind form".split())
+
+
+def _words(b: dict) -> set:
+    return {w for s in b.get("s", []) for w in re.findall(r"[a-z]{3,}", s.get("g", "").lower())} - _GLOSS_STOP
+
+
+def split_homographs(e: dict, lang: str = "ko") -> list[dict]:
+    """One entry per word: Korean 동화 holds 童話 "children's story" and 同化
+    "assimilation", which are different words. When an entry's meanings name
+    different hanja (or Hán tự / Nôm) and no character is shared between
+    them, each spelling becomes its own entry, in the order it first comes
+    (KRDict's commonest first); meanings with no characters make one more.
+    Entry-wide extras (level, frequency, example sentences, pronunciation)
+    stay with the first. Spellings that share a character (Nôm variants of
+    one word: ở 於扵唹 / 於扵菸) are left together."""
+    blocks = e.get("d") or []
+    groups: dict[str, list] = {}
+    for b in blocks:
+        groups.setdefault(json.dumps(b.get("a") or [], ensure_ascii=False), []).append(b)
+    sets = [{f for f, _ in json.loads(k)} for k in groups if k != "[]"]
+    if not sets or any(a & b for i, a in enumerate(sets) for b in sets[i + 1:]):
+        return [e]
+    if lang == "vi" and len(sets) < 2:   # Wiktionary's Vietnamese meanings without
+        return [e]                       # Nôm are mostly the same word's: left as they were
+    # a meaning without characters (KRDict gives none for 편지 "letter") joins
+    # the one spelling whose meanings share a word with it; 사랑 "love" shares
+    # none with 舍廊 "guest room" and stays apart
+    bare = []
+    for b in groups.pop("[]", []):
+        hits = [k for k, bs in groups.items() if _words(b) & set().union(*map(_words, bs))]
+        (groups[hits[0]] if len(hits) == 1 else bare).append(b)
+    if bare:
+        groups["[]"] = bare
+    groups = dict(sorted(groups.items(), key=lambda kv: min(blocks.index(b) for b in kv[1])))
+    if len(groups) == 1:                # one word after all: its spelling is agreed
+        return [{**e, "a": json.loads(next(iter(groups))), "ah": 1}]
+    out = []
+    for k, bs in groups.items():
+        x = {"h": e["h"], "d": bs}
+        r = {kk: v for kk, v in (e.get("r") or {}).items() if kk == "rom"}
+        if r:
+            x["r"] = r
+        forms = json.loads(k)
+        if forms:
+            x["a"] = forms
+            x["ah"] = 1
+        if not out:                     # the first keeps what belongs to the whole headword
+            x = {**{kk: v for kk, v in e.items() if kk not in ("d", "a")}, **x}
+            x["r"] = e.get("r") or {}
+        out.append(x)
+    return out
+
+
 def export(out: Path, verbose: bool = True) -> dict:
     meta = {"langs": {}, "entryShard": ENTRY_SHARD, "sumShard": SUM_SHARD, "buckets": BUCKETS,
             "buckets1": BUCKETS1}
@@ -130,6 +184,8 @@ def export(out: Path, verbose: bool = True) -> dict:
         if not p.exists():
             continue
         entries = [json.loads(l) for l in gzip.open(p, "rt", encoding="utf-8")]
+        if lang in ("ko", "vi"):
+            entries = [x for e in entries for x in split_homographs(e, lang)]
         size = 0
         d = out / "d" / lang
         for i in range(0, len(entries), ENTRY_SHARD):
