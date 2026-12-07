@@ -687,7 +687,7 @@ async function phraseView(text) {
     const cells = perChar(list, ents, id);
     if (!cells.some((c) => c.r)) return "";
     const c = COL(id);
-    const notes = id === "Korean (Hangul)" || id === "Vietnamese" ? `<div class="xnotes"></div>` : "";
+    const notes = ["Korean (Hangul)", "Vietnamese", "Japanese On"].includes(id) ? `<div class="xnotes"></div>` : "";
     return `<div class="lang-line" data-col="${esc(id)}"><div class="head"><b>${esc(langName(id))}</b><span class="native">${esc(c?.native || "")}</span><span class="spacer"></span>${lineAudio(id, cells, text)}</div>${rubyLine(cells)}${notes}${MIN_LANGS.has(id) && list.length > 1 ? MIN_NOTE : ""}</div>`;
   }).join("");
   view.innerHTML = `<article class="fade-in">
@@ -718,6 +718,10 @@ async function dictWords(q, lang, keep, max = 3) {
 
 const dictNoteHTML = (words) => words.map(({ ref, s }) => {
   const han = hanOf(s);
+  if (ref.startsWith("ja")) {                                  // 学生 がくせい gakusei · student
+    const kana = (s[1] || "").split(" · ")[0];
+    return `<a class="xnote" href="#/w/${ref}" title="Open in the Dictionary"><span class="han">${esc(s[0])}</span> <span class="han xhan">${esc(kana)}</span> <span>${esc(kana ? jaRoman(kana) : "")}</span><span class="xg">${esc(s[2] || "")}</span></a>`;
+  }
   const word = D.chars(s[0]).some(D.isHan) ? (s[1] || "") : s[0];     // 𤌄: its reading
   return `<a class="xnote" href="#/w/${ref}" title="Open in the Dictionary"><span class="han">${esc(word)}</span>${han.length && !D.chars(s[0]).some(D.isHan) ? ` <span class="han xhan">${esc(han.join(" "))}</span>` : ""}<span class="xg">${esc(s[2] || "")}</span></a>`;
 }).join("");
@@ -727,11 +731,21 @@ const dictNoteHTML = (words) => words.map(({ ref, s }) => {
 async function phraseDictNotes(text) {
   const trad = D.chars(text.trim()).map(D.toTrad).join("");
   if (D.chars(trad).length < 2 || !D.chars(trad).every(D.isHan)) return;
-  for (const [lang, id] of [["ko", "Korean (Hangul)"], ["vi", "Vietnamese"]]) {
+  // Japanese writes 學生 as 学生: match the kanji spellings too (the
+  // dictionary's kanji table loads with it)
+  if (!(await dictReady())) return;
+  const jaForms = new Set([trad, ...X.variants(trad, X.meta()?.kj || {})]);
+  for (const [lang, id] of [["ko", "Korean (Hangul)"], ["vi", "Vietnamese"], ["ja", "Japanese On"]]) {
     const box = view.querySelector(`.lang-line[data-col="${CSS.escape(id)}"] .xnotes`);
     if (!box) continue;
-    const words = await dictWords(trad, lang, (s) => hanOf(s).includes(trad));
+    const words = lang === "ja"
+      ? await dictWords(trad, "ja", (s) => jaForms.has(s[0]))
+      : await dictWords(trad, lang, (s) => hanOf(s).includes(trad));
     if (words.length) box.innerHTML = dictNoteHTML(words);
+    // Japanese: play the word as Japanese says it (がくせい), not kanji by kanji
+    const kana = lang === "ja" && (words[0]?.s[1] || "").split(" · ")[0];
+    const head = box.closest(".lang-line")?.querySelector(".head");
+    if (kana && head && !head.querySelector("button.play")) head.insertAdjacentHTML("beforeend", ttsBtn(kana, "ja-JP", { label: `Play ${kana}` }));
   }
 }
 
