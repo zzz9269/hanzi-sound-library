@@ -715,15 +715,23 @@ def krdict_merge(E: dict, src: Path) -> int:
                 continue
             if not v.get("missing"):
                 views[v["code"]] = v
-    seen, n, touched = set(), 0, set()
+    items, seen = [], set()
     for line in open(d / "list.jsonl", encoding="utf-8"):
         try:
             it = json.loads(line)
         except ValueError:
             continue                           # a line still being written
-        if it["code"] in seen:
-            continue
-        seen.add(it["code"])
+        if it["code"] not in seen:
+            seen.add(it["code"])
+            items.append(it)
+    # examples and idioms the API view stage hasn't fetched: KRDict's own
+    # 2023 export, matched by headword + definition (hanzihub.krdict_xls)
+    from . import krdict_xls
+    xls = krdict_xls.views([it for it in items if it["code"] not in views])
+    print(f"[dict] ko: KRDict views {len(views):,} from the API, {len(xls):,} from the 2023 export")
+    views.update(xls)
+    n, touched = 0, set()
+    for it in items:
         v = views.get(it["code"], {})
         w = it["word"].strip()
         raw = v.get("senses") or it["senses"]

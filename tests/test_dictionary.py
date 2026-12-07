@@ -245,3 +245,14 @@ def test_split_homographs():
     e = {"h": "ở", "d": [{"s": [{"g": "at"}], "a": [["於", "Hán Nôm"], ["扵", "Hán Nôm"]]},
                          {"s": [{"g": "to live"}], "a": [["於", "Hán Nôm"], ["菸", "Hán Nôm"]]}]}
     assert len(split_homographs(e, "vi")) == 1
+
+
+def test_krdict_export_rows():
+    from hanzihub import krdict_xls as X
+    r = X.parse("표제어: 가늠, 구분: 단어, 품사: 명사, 뜻풀이: 목표나 기준에 맞고 안 맞음을 헤아림, 또는 그 기준., "
+                "용례: <구> 가늠이 되다.\n<대화> 가: 몇 층이야?\n<대화> 나: 모르겠어., 영어 대역어: aim")
+    assert r["뜻풀이"] == "목표나 기준에 맞고 안 맞음을 헤아림, 또는 그 기준."     # a comma inside a value stays
+    assert r["영어 대역어"] == "aim"
+    assert X.examples(r["용례"]) == [{"type": "구", "t": "가늠이 되다."}, {"type": "대화", "t": "몇 층이야?"},
+                                     {"type": "대화", "t": "모르겠어."}]
+    assert X._sim("건강을 유지하거나 회복하기 위해 특별히 마련한 식사.", "건강을 유지하거나 회복하기 위하여 특별히 마련한 식사.") > 0.6
