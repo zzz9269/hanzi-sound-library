@@ -13,10 +13,16 @@ const SHELL_FILES = [
 ];
 
 self.addEventListener("install", (ev) => {
-  // cache: "reload" skips the browser's HTTP cache (GitHub Pages sends
-  // max-age=600), so a new build never precaches the previous build's files
+  // cache: "reload" skips the browser's HTTP cache, and ?v=<build> skips
+  // GitHub Pages' CDN, which keeps serving the previous build's files for up to
+  // 10 minutes after a deploy (max-age=600): without it a new build could
+  // precache the old app.js and run old code until the next deploy
   ev.waitUntil(caches.open(SHELL)
-    .then((c) => c.addAll(SHELL_FILES.map((u) => new Request(u, { cache: "reload" }))))
+    .then((c) => Promise.all(SHELL_FILES.map(async (u) => {
+      const res = await fetch(new Request(`${u}${u.includes("?") ? "&" : "?"}v=${BUILD}`, { cache: "reload" }));
+      if (!res.ok) throw new Error(`${u}: ${res.status}`);
+      await c.put(new Request(u), res);
+    })))
     .then(() => self.skipWaiting()));
 });
 
@@ -72,7 +78,11 @@ async function networkFirst(cacheName, req) {
 async function staleWhileRevalidate(cacheName, req) {
   const c = await caches.open(cacheName);
   const hit = await c.match(req, { ignoreSearch: true });
-  const fresh = fetch(req, { cache: "no-cache" }).then((res) => { if (res.ok) c.put(req, res.clone()); return res; });
+  // refresh from this build's own URL (?v=<build>), so the CDN's copy of the
+  // previous build never overwrites the files this build precached
+  const u = new URL(req.url);
+  u.searchParams.set("v", BUILD);
+  const fresh = fetch(u, { cache: "no-cache" }).then((res) => { if (res.ok) c.put(req, res.clone()); return res; });
   if (hit) { fresh.catch(() => {}); return hit; }
   return fresh;
 }
