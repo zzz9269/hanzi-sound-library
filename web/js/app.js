@@ -150,9 +150,9 @@ function toneTitle(c) {
   return `${c}: the ${TONE_NAME[t] || ""} tone class${half}. Named after the Middle Chinese ${t} tone; `
     + "this character's own Middle Chinese tone is on the Middle Chinese row";
 }
-const toneHTML = (r, mc = false) => r.c ? `<span class="tc" title="${esc(mc
+const toneHTML = (r, mc = false) => r.c ? `<a class="tc" href="#/tones" title="${esc(mc
   ? `${r.c}: this reading had the ${TONE_NAME[r.c[0]]} tone in Middle Chinese, the source of every tone class above`
-  : toneTitle(r.c))}">${esc(r.c)}</span>` : "";
+  : toneTitle(r.c))}">${esc(r.c)}</a>` : "";
 
 function readingHTML(r, { audio = "", mc = false } = {}) {
   const k = STRATUM[r.k];
@@ -508,7 +508,7 @@ async function charView(ch) {
     </section>
 
     <div id="rd-list" ${settings.view === "tree" ? "hidden" : ""}>
-    ${shownRows.length ? `<section class="section"><div class="section-head"><h2>Spoken today</h2><span class="han">現代漢語方言</span><span class="spacer"></span><span class="muted" style="font-size:12.5px">${shownRows.length} varieties</span></div>
+    ${shownRows.length ? `<section class="section"><div class="section-head"><h2>Spoken today</h2><span class="han">現代漢語方言</span><span class="spacer"></span><a class="muted tg-link" href="#/tones">陰平 … 陽入?</a><span class="muted" style="font-size:12.5px">${shownRows.length} varieties</span></div>
       <div class="card rows two">${shownRows.join("")}</div>
       ${hiddenRows.length ? `<details class="fold card" style="margin-top:10px"><summary><span>Hidden in Settings: ${esc(hiddenCols.map((c) => c.label).join(", "))} · <u>show</u></span><span class="chev">${ICON.chev}</span></summary><div class="fold-body rows two">${hiddenRows.join("")}</div></details>` : ""}
     </section>` : ""}
@@ -1200,6 +1200,7 @@ function homeView() {
         <a class="tile" href="#/poems"><span class="han">詩</span><b>Poems</b><span>Tang & Song poetry, recite mode</span></a>
         <a class="tile" href="#/s/water"><span class="han">英</span><b>Search English</b><span>Find characters by meaning</span></a>
         <a class="tile" href="#/saved"><span class="han">藏</span><b>Saved</b><span>Your characters and settings</span></a>
+        <a class="tile wide" href="#/tones"><span class="han">聲</span><b>Tones: 平上去入 and 陰陽</b><span>Why one character's tone differs in every variety</span></a>
       </div>
     </div>
     ${r.length ? `<section class="section"><div class="section-head"><h2>Recently viewed</h2></div><div class="chips">${r.map((c) => `<a class="char-chip" href="#/c/${enc(c)}">${esc(c)}</a>`).join("")}</div></section>`
@@ -1222,6 +1223,160 @@ function homeView() {
 
 function footer() {
   return `<p class="footer">漢字音庫 · data from Unihan, Wiktionary (CC BY-SA), MCPDict & more · <a href="https://github.com/zzz9269/hanzi-sound-library/blob/main/DATA_SOURCES.md" target="_blank" rel="noopener">credits</a></p>`;
+}
+
+// ------------------------------------------------------------ tones guide --
+// What the tone-class chips (陰平 … 陽入) mean: the four Middle Chinese
+// tones, the 陰/陽 split by voicing, and how each variety merged the eight
+// classes. Example readings come from the app's own data, so the tables
+// always agree with the character pages.
+const TONE_VARIETIES = [
+  ["Mandarin", "Beijing", "4", "陰平 陽平 上聲 去聲", "入 lost its stops and spread over all four tones; 陽上 with b- d- g- type initials joined 去"],
+  ["Cantonese", "Guangzhou / Hong Kong", "9", "陰平 陽平 陰上 陽上 陰去 陽去 陰入 中入 陽入", "kept all eight, and split 陰入 again by vowel length"],
+  ["Teochew", "Shantou", "8", "陰平 陽平 陰上 陽上 陰去 陽去 陰入 陽入", "kept all eight"],
+  ["Taiwanese Hokkien", "Taipei", "7", "陰平 陽平 上聲 陰去 陽去 陰入 陽入", "陽上 joined 陽去, so 上 is one tone"],
+  ["Fuzhou", "Fuzhou", "7", "陰平 陽平 上聲 陰去 陽去 陰入 陽入", "上 did not split"],
+  ["Hakka", "Sixian", "6", "陰平 陽平 上聲 去聲 陰入 陽入", "上 and 去 did not split"],
+  ["Gan", "Nanchang", "7", "陰平 陽平 上聲 陰去 陽去 陰入 陽入", "上 did not split; aspiration also decides between two of its tones"],
+  ["Xiang", "Changsha", "6", "陰平 陽平 上聲 陰去 陽去 入聲", "上 and 入 did not split; 入 lost its stops but is still a tone of its own"],
+  ["Wu", "Shanghai", "5", "陰平 陰去 陽去 陰入 陽入", "陰上 joined 陰去; 陽平 and 陽上 joined 陽去"],
+  ["Jin", "Taiyuan", "5", "平聲 上聲 去聲 陰入 陽入", "only 入 split"],
+];
+
+function tonePick(e, col) {
+  return D.first(e, col);
+}
+function toneCell(e, col, { ipa = false, play = "" } = {}) {
+  const r = tonePick(e, col);
+  if (!r) return `<td class="muted">—</td>`;
+  const k = D.colIdx(col);
+  const i = ipa ? e?.i?.[k]?.[0] : null;
+  return `<td><span class="tg-r">${esc(r.t)}</span>${toneHTML(r)}`
+    + (i ? `<span class="tg-ipa">${esc(i.t)}</span>` : "")
+    + (play ? ttsBtn(play === "vi-VN" ? r.t : e.ch, play, { small: true, label: `Play ${r.t}` }) : "") + `</td>`;
+}
+function toneTable(es, cols, { ipa = [], play = {}, first = "" } = {}) {
+  const head = cols.map((c) => `<th>${esc(c === "Wu" ? "Shanghai" : D.cols().find((x) => x.id === c)?.label || c)}</th>`).join("");
+  return `<div class="tg-wrap"><table class="tg"><thead><tr><th>${esc(first)}</th>${head}</tr></thead><tbody>${es.map((e) =>
+    e ? `<tr><th><a class="han" href="#/c/${enc(e.ch)}">${esc(e.ch)}</a></th>${cols.map((c) =>
+      toneCell(e, c, { ipa: ipa.includes(c), play: play[c] || "" })).join("")}</tr>` : "").join("")}</tbody></table></div>`;
+}
+
+async function tonesView() {
+  document.title = "Tones: 平上去入 and 陰陽 · 漢字音庫";
+  const get = (s) => D.entries(D.chars(s));
+  const [four, pairs, eight, man, son, vi] = await Promise.all(
+    ["東董凍督", "東同天田刀桃八白凍動", "詩史試時市事色錫食", "董動白十入葉六八國百客", "明馬入", "東同董動凍事督白"].map(get));
+  const tbl = (rows) => `<div class="tg-wrap"><table class="tg">${rows}</table></div>`;
+  view.innerHTML = `<div class="fade-in guide">
+    <h1 class="page-title">Tones: 平上去入 and 陰陽</h1>
+    <p class="page-sub">What the small labels next to each reading mean, like <span class="tc">陰平</span> or <span class="tc">陽入</span>, and why one character's tone is different in every variety.</p>
+
+    <section class="card pad">
+      <h2>1. Four tones, around 600 CE</h2>
+      <p>Middle Chinese, the language of the 切韻 rhyme book, had four tones:
+        <b>平</b> level, <b>上</b> rising, <b>去</b> departing, and <b>入</b> entering.
+        An 入 syllable was short and ended in -p, -t or -k. Cantonese still shows all four in one row:</p>
+      ${toneTable(four, ["Middle Chinese", "Cantonese", "Mandarin"], { play: { Cantonese: "zh-HK" } })}
+      <p class="muted">In Baxter's spelling of Middle Chinese, -X marks 上, -H marks 去, and a final -p, -t or -k is 入.
+        Mandarin lost the -k, so 督 dū no longer sounds like an 入 syllable.</p>
+    </section>
+
+    <section class="card pad">
+      <h2>2. Voiceless and voiced</h2>
+      <p>A consonant is <b>voiced</b> when your vocal cords buzz while you say it. Put your fingers on your throat
+        and say "zzz", then "sss": only "zzz" buzzes. b, d, g, z are voiced; p, t, k, s are voiceless.</p>
+      <p>Middle Chinese syllables began with three kinds of consonant:</p>
+      ${tbl(`<thead><tr><th></th><th>Kind</th><th>Examples</th></tr></thead><tbody>
+        <tr><th>清</th><td>voiceless: p t k s, and aspirated pʰ tʰ kʰ</td><td>東 t-, 天 tʰ-, 八 p-</td></tr>
+        <tr><th>全濁</th><td>fully voiced: b d g z</td><td>同 d-, 白 b-, 動 d-</td></tr>
+        <tr><th>次濁</th><td>sonorants, also voiced: m n ŋ l</td><td>明 m-, 馬 m-, 六 l-</td></tr></tbody>`)}
+    </section>
+
+    <section class="card pad">
+      <h2>3. The split: 陰 and 陽</h2>
+      <p>A voiced consonant pulls the pitch of the vowel after it down. That is simply how the throat works, in every language.
+        So 同 (d-) was said a little lower than 東 (t-), though both were 平.</p>
+      <p>Later most varieties lost b d g: they became p t k or pʰ tʰ kʰ. 東 and 同 would then have sounded the same,
+        but the pitch difference stayed, and now it was the only thing keeping them apart. Each tone split in two:</p>
+      <ul>
+        <li><b>陰</b> "dark": the upper tone, for syllables that began voiceless</li>
+        <li><b>陽</b> "light": the lower tone, for syllables that began voiced</li>
+      </ul>
+      <h3>Shanghai still has both halves</h3>
+      <p>Wu kept b d g. So in Shanghainese a 陽 syllable still starts with a voiced consonant <i>and</i> has a low tone,
+        the stage every other variety went through before its b d g were lost:</p>
+      ${toneTable(pairs, ["Wu", "Mandarin", "Cantonese"], { ipa: ["Wu"], first: "" })}
+      <p class="muted">Read down in pairs: 東 ton˥˧ against 同 don˨˧ differs in both the consonant and the pitch,
+        while Mandarin dōng / tóng and Cantonese dung1 / tung4 keep only the pitch (and aspiration).
+        At the start of a word Shanghai's b d g are only weakly voiced, with a breathy, murmured vowel;
+        the IPA writes that d̥. Inside a word, after a vowel, they are fully voiced.
+        Shanghai files 同 and 動 both under 陽去: see section 5, Merging.</p>
+    </section>
+
+    <section class="card pad">
+      <h2>4. Eight classes</h2>
+      <p>Four tones times two halves gives the eight classes the labels name:
+        陰平 陽平 陰上 陽上 陰去 陽去 陰入 陽入. Cantonese kept them all, and split 陰入 once more by vowel length
+        (short 陰入, long 中入), so one syllable, si, makes a famous drill:</p>
+      ${toneTable(eight, ["Cantonese", "Middle Chinese", "Vietnamese"], { play: { Cantonese: "zh-HK" } })}
+    </section>
+
+    <section class="card pad">
+      <h2>5. Merging</h2>
+      <p>After the split, each variety merged some of the eight back together, each in its own way.
+        That is why the same character carries different labels in different rows. A label with 陰 or 陽
+        means the variety split that tone; a bare 平 上 去 入 means it did not.</p>
+      ${tbl(`<thead><tr><th>Variety</th><th>Tones</th><th>Classes</th><th>What merged</th></tr></thead><tbody>${TONE_VARIETIES.map(([v, town, n, cls, what]) =>
+        `<tr><th>${esc(v)}<br><span class="muted">${esc(town)}</span></th><td>${n}</td><td class="han">${esc(cls)}</td><td>${esc(what)}</td></tr>`).join("")}</tbody>`)}
+      <h3>Mandarin merged the most</h3>
+      ${toneTable(man, ["Mandarin", "Middle Chinese", "Cantonese"])}
+      <ul>
+        <li><b>上 with b- d- g- type initials moved to 去:</b> 董 dǒng stayed 上, but 動 became dòng.</li>
+        <li><b>入 lost its stops and scattered:</b> fully voiced 入 mostly became 陽平 (白 bái, 十 shí);
+          sonorant 入 became 去 (入 rù, 葉 yè, 六 liù); voiceless 入 went to all four tones with no clear rule
+          (八 bā, 國 guó, 百 bǎi, 客 kè).</li>
+      </ul>
+      <p class="muted">So Mandarin is a poor guide to which characters were 入. Cantonese, Hokkien or Vietnamese show it at once.</p>
+      <h3>Losing the stop is not losing the tone</h3>
+      <p>Changsha (Xiang) and Jian'ou lost -p -t -k too, yet their 入 characters still share a tone of their own,
+        so their labels still say 入. In Mandarin the 入 characters joined other tones, so the label names the tone they joined.</p>
+    </section>
+
+    <section class="card pad">
+      <h2>6. Sonorants: voiced, but different</h2>
+      <p>m n ŋ l are voiced but never lost their voicing, and varieties treat them in between.
+        In 平 they go 陽 in Chinese (明 míng, like 同 tóng); in 上 Mandarin treats them like voiceless ones
+        (馬 mǎ stays 上, unlike 動); in 入 Mandarin sends them to 去 (入 rù).
+        Vietnamese mostly puts sonorant 平 in ngang, the 陰 tone: 明 minh.</p>
+      ${toneTable(son, ["Mandarin", "Cantonese", "Vietnamese", "Middle Chinese"])}
+    </section>
+
+    <section class="card pad">
+      <h2>7. Vietnamese did the same</h2>
+      <p>Vietnamese had its own three-by-two system, which also came from a split by voicing,
+        and Chinese tones lined up with it when the Hán-Việt readings were borrowed:</p>
+      ${tbl(`<thead><tr><th>Class</th><th>Vietnamese tone</th><th>Class</th><th>Vietnamese tone</th></tr></thead><tbody>
+        <tr><td class="han">陰平</td><td>ngang (đông 東)</td><td class="han">陽平</td><td>huyền (đồng 同)</td></tr>
+        <tr><td class="han">陰上</td><td>hỏi (đổng 董)</td><td class="han">陽上</td><td>ngã (mã 馬)</td></tr>
+        <tr><td class="han">陰去</td><td>sắc (đống 凍)</td><td class="han">陽去</td><td>nặng (sự 事)</td></tr>
+        <tr><td class="han">陰入</td><td>sắc on -p -t -c (đốc 督)</td><td class="han">陽入</td><td>nặng on -p -t -c (bạch 白)</td></tr></tbody>`)}
+      <p class="muted">Like Mandarin, Vietnamese moved fully voiced 上 to the 去 tone: 動 động (nặng), not ngã.</p>
+      ${toneTable(vi, ["Vietnamese", "Middle Chinese"], { play: { Vietnamese: "vi-VN" } })}
+    </section>
+
+    <section class="card pad">
+      <h2>Reading the labels</h2>
+      <ul>
+        <li>Each label is worked out from the reading itself: its tone mark (Pinyin, Pe̍h-ōe-jī, quốc ngữ …),
+          its tone number (Jyutping, Peng'im …), or its pitch, looked up in MCPDict's tone table for the town.</li>
+        <li>It names the reading's tone class in that variety. The character's original tone is on the Middle Chinese row.</li>
+        <li>No label means the app couldn't be sure: Gan's tone 4 (it holds old 平 and 去 characters alike)
+          and Haikou's 33 tone have none.</li>
+      </ul>
+    </section>
+    ${footer()}
+  </div>`;
 }
 
 // -------------------------------------------------------------- dictionary --
@@ -1523,6 +1678,7 @@ async function route() {
     else if (kind === "read") { setTab("read"); qbox.value = ""; await readView(arg); }
     else if (kind === "poems") { setTab("poems"); qbox.value = ""; await poemsView(arg); }
     else if (kind === "poem" && arg) { setTab("poems"); qbox.value = ""; await poemView(arg); }
+    else if (kind === "tones") { setTab(""); qbox.value = ""; await tonesView(); }
     else if (kind === "saved") { setTab("saved"); qbox.value = ""; await savedView(); }
     else if (kind === "dict") { setTab("dict"); qbox.value = ""; await dictView(arg); }
     else if (kind === "w" && arg) { setTab("dict"); qbox.value = ""; await wordView(arg); }
