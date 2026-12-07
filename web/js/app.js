@@ -298,12 +298,12 @@ function sinoRows(e) {
     }).join("");
     const note = inner.size ? `<div class="ipa-line" style="display:flex"><span>${[...inner].map(([d, w]) =>
       `<span class="han">${esc(w)}</span> (${esc(hangulRR(w))}) and <span class="han">${esc(d)}</span> are one reading: South Korean writes and says ${esc(d)} at the start of a word (두음법칙) and ${esc(w)} inside one.`).join(" ")}</span></div>` : "";
-    out.push(simpleRow("Korean", "한국어", "Hangul · Revised Romanization", `<div class="readings">${chips}</div>${note}`));
+    out.push(simpleRow("Korean", "한국어", "Hangul · Revised Romanization", `<div class="readings">${chips}</div>${note}<div class="xnotes" data-lang="ko"></div>`));
   }
   const vi = g("Vietnamese");
   if (vi.length) {
     out.push(simpleRow("Vietnamese", "Tiếng Việt", "Hán-Việt", `<div class="readings">${vi.map((r) =>
-      readingHTML(r, { audio: r.a ? urlBtn(A.keyUrl(r.a), { small: true, label: `Play ${r.t}` }) : ttsBtn(r.t, "vi-VN", { small: true, label: `Play ${r.t}` }) })).join("")}</div>`));
+      readingHTML(r, { audio: r.a ? urlBtn(A.keyUrl(r.a), { small: true, label: `Play ${r.t}` }) : ttsBtn(r.t, "vi-VN", { small: true, label: `Play ${r.t}` }) })).join("")}</div><div class="xnotes" data-lang="vi"></div>`));
   }
   for (const id of ["Okinawan", "Zhuang"]) {
     const c = COL(id);
@@ -531,7 +531,7 @@ async function charView(ch) {
     });
     $("#rd-tree").hidden = !tree; $("#rd-list").hidden = tree;
   }));
-  bindLazyFolds(ch);
+  bindLazyFolds(ch);  charDictNotes(ch).catch(() => {});
 }
 
 function bindLazyFolds(ch) {
@@ -687,7 +687,8 @@ async function phraseView(text) {
     const cells = perChar(list, ents, id);
     if (!cells.some((c) => c.r)) return "";
     const c = COL(id);
-    return `<div class="lang-line"><div class="head"><b>${esc(langName(id))}</b><span class="native">${esc(c?.native || "")}</span><span class="spacer"></span>${lineAudio(id, cells, text)}</div>${rubyLine(cells)}${MIN_LANGS.has(id) && list.length > 1 ? MIN_NOTE : ""}</div>`;
+    const notes = id === "Korean (Hangul)" || id === "Vietnamese" ? `<div class="xnotes"></div>` : "";
+    return `<div class="lang-line" data-col="${esc(id)}"><div class="head"><b>${esc(langName(id))}</b><span class="native">${esc(c?.native || "")}</span><span class="spacer"></span>${lineAudio(id, cells, text)}</div>${rubyLine(cells)}${notes}${MIN_LANGS.has(id) && list.length > 1 ? MIN_NOTE : ""}</div>`;
   }).join("");
   view.innerHTML = `<article class="fade-in">
     <div class="phrase-hero">${list.map((ch) => D.isHan(ch) ? `<a href="#/c/${enc(ch)}" class="han">${esc(ch)}</a>` : `<span class="han" style="font-size:40px;color:var(--muted)">${esc(ch)}</span>`).join("")}</div>
@@ -698,12 +699,82 @@ async function phraseView(text) {
   </article>`;
   const or = $("#open-reader");
   if (or) or.onclick = () => D.store.set("readDraft", text);
+  phraseDictNotes(text).catch(() => {});
+}
+
+// ------------------------------------- dictionary notes on the look-up pages --
+// The Korean / Vietnamese words the dictionary has for what's on screen, with
+// their hanja / chữ Hán / chữ Nôm: 學生 → 학생 "student", học sinh "pupil".
+const hanOf = (s) => (s?.[1] || "").split(" · ")[0].split(" ").filter((x) => D.chars(x).some(D.isHan));
+
+async function dictWords(q, lang, keep, max = 3) {
+  if (!(await dictReady()) || !X.meta()?.langs?.[lang]) return [];
+  const refs = await X.search(q, { limit: 30, langs: [lang] });
+  const sums = await X.summaries(refs);
+  const out = [];
+  refs.forEach((ref, i) => { if (sums[i] && out.length < max && keep(sums[i])) out.push({ ref, s: sums[i] }); });
+  return out;
+}
+
+const dictNoteHTML = (words) => words.map(({ ref, s }) => {
+  const han = hanOf(s);
+  const word = D.chars(s[0]).some(D.isHan) ? (s[1] || "") : s[0];     // 𤌄: its reading
+  return `<a class="xnote" href="#/w/${ref}" title="Open in the Dictionary"><span class="han">${esc(word)}</span>${han.length && !D.chars(s[0]).some(D.isHan) ? ` <span class="han xhan">${esc(han.join(" "))}</span>` : ""}<span class="xg">${esc(s[2] || "")}</span></a>`;
+}).join("");
+
+/** Under the Korean and Vietnamese lines of a word: the word as each language
+ *  has it in the dictionary, if it does. */
+async function phraseDictNotes(text) {
+  const trad = D.chars(text.trim()).map(D.toTrad).join("");
+  if (D.chars(trad).length < 2 || !D.chars(trad).every(D.isHan)) return;
+  for (const [lang, id] of [["ko", "Korean (Hangul)"], ["vi", "Vietnamese"]]) {
+    const box = view.querySelector(`.lang-line[data-col="${CSS.escape(id)}"] .xnotes`);
+    if (!box) continue;
+    const words = await dictWords(trad, lang, (s) => hanOf(s).includes(trad));
+    if (words.length) box.innerHTML = dictNoteHTML(words);
+  }
+}
+
+/** On a character's page: the Korean word written with it (학 學 "learning"),
+ *  and the Vietnamese words: Hán tự (học 學) and its Nôm readings (家 → nhà). */
+async function charDictNotes(ch) {
+  const t = D.toTrad(ch);
+  for (const [lang, label] of [["ko", "Korean"], ["vi", "Vietnamese"]]) {
+    const box = view.querySelector(`.xnotes[data-lang="${lang}"]`);
+    if (!box) continue;
+    const words = await dictWords(t, lang, (s) => s[0] !== t && hanOf(s).includes(t));
+    // the character's own Vietnamese entry: its Nôm readings (家 → nhà)
+    let nom = "";
+    if (lang === "vi") {
+      const own = (await dictWords(t, "vi", (s) => s[0] === t, 1))[0];
+      const r = own && (await X.entry(own.ref))?.r;
+      if (r?.nom?.length) nom = `<a class="xnote" href="#/w/${own.ref}" title="Open in the Dictionary"><span class="xg" style="max-width:none">Nôm</span><span>${esc(r.nom.slice(0, 6).join(", "))}</span></a>`;
+    }
+    if (words.length || nom) box.innerHTML = `<span class="xlabel">In the ${label} dictionary</span>${nom}${dictNoteHTML(words)}`;
+  }
+}
+
+/** Typing Korean or Vietnamese in the main search: the word's hanja / chữ. */
+async function searchDictWords(q) {
+  const lang = /[가-힣]/.test(q) ? "ko" : /[à-ỹđ]/i.test(q) ? "vi" : null;
+  if (!lang) return "";
+  const k = X.fold ? X.fold(q) : q.toLowerCase();
+  const words = await dictWords(q, lang, (s) => (X.fold ? X.fold(s[0]) : s[0].toLowerCase()) === k, 6);
+  if (!words.length) return "";
+  const cards = words.map(({ ref, s }) => {
+    const han = hanOf(s);
+    return `<a class="res" href="${han.length ? `#/p/${enc(han[0])}` : `#/w/${ref}`}"><span class="g han">${esc(han[0] || s[0])}</span><span class="p">${esc(s[0])}</span><span class="d">${esc(s[2] || "")}</span><span class="c">${han.length ? (lang === "ko" ? "hanja" : "chữ") : "no characters"}</span></a>`;
+  }).join("");
+  return `<section class="section"><div class="section-head"><h2>${lang === "ko" ? "Korean" : "Vietnamese"} “${esc(q)}”</h2><span class="muted" style="font-size:12.5px">from the Dictionary</span></div><div class="results">${cards}</div></section>`;
 }
 
 // ----------------------------------------------------------- search view ----
 async function searchView(q) {
   view.innerHTML = `<div class="loading"><span class="spinner"></span>Searching…</div>`;
-  const [byReading, byEnglish] = await Promise.all([D.searchReading(q), D.searchEnglish(q)]);
+  const [byReading, byEnglish, dictSec] = await Promise.all([D.searchReading(q), D.searchEnglish(q), searchDictWords(q).catch(() => "")]);
+  // Korean / Vietnamese typed in: the dictionary's word, not English matches
+  // on its letters (hải sản → "san" → 僧)
+  if (dictSec) byEnglish.length = 0;
   const all = [...new Set([...byReading.map((x) => x.ch), ...byEnglish])];
   const ents = await D.entries(all);
   const E = Object.fromEntries(all.map((c, i) => [c, ents[i]]));
@@ -721,9 +792,10 @@ async function searchView(q) {
   document.title = `${q} · 漢字音庫`;
   view.innerHTML = `<div class="fade-in">
     <h1 class="page-title">“${esc(q)}”</h1>
+    ${dictSec}
     ${rd ? `<section class="section"><div class="section-head"><h2>Characters read “${esc(q)}”</h2><span class="muted" style="font-size:12.5px">${byReading.length}</span></div><div class="results">${rd}</div></section>` : ""}
     ${en ? `<section class="section"><div class="section-head"><h2>Meaning “${esc(q)}”</h2><span class="muted" style="font-size:12.5px">${byEnglish.length}</span></div><div class="results">${en}</div></section>` : ""}
-    ${!rd && !en ? `<div class="empty"><span class="han">無</span>Nothing found. Try a single English word (“moon”), a reading (“tian”, “jat1”, “then”) or paste Chinese characters.</div>` : ""}
+    ${!rd && !en && !dictSec ? `<div class="empty"><span class="han">無</span>Nothing found. Try a single English word (“moon”), a reading (“tian”, “jat1”, “then”) or paste Chinese characters.</div>` : ""}
     ${footer()}
   </div>`;
   $$("[data-more]").forEach((b) => b.addEventListener("click", () => {
