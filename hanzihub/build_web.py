@@ -35,6 +35,7 @@ import pandas as pd
 from . import appkit as ak
 from . import paths
 from .sources import unihan_readings, wiktionary_zhpron
+from .tone_class import tone_class
 
 OUT = paths.ROOT / "web" / "data"
 
@@ -540,9 +541,10 @@ def _audio_key(col: str, rom: str) -> str:
     return ""
 
 
-def _reading(t, e="", ml=False, a="", k="", q=False):
+def _reading(t, e="", ml=False, a="", k="", q=False, c=""):
     """One reading for the app: t display text, e ≈English, m machine-
-    predicted, a audio key, k "v" vernacular / "l" literary, q unverified."""
+    predicted, a audio key, k "v" vernacular / "l" literary, q unverified,
+    c tone class (陰平 … 陽入, see tone_class)."""
     r = {"t": t}
     if e:
         r["e"] = e
@@ -554,6 +556,8 @@ def _reading(t, e="", ml=False, a="", k="", q=False):
         r["k"] = k
     if q:
         r["q"] = 1
+    if c:
+        r["c"] = c
     return r
 
 
@@ -591,7 +595,8 @@ def build_entry(ch, bucket, zh, meta, rank, data, colidx, prov_conf, uh=None):
             if not a:
                 continue
             if ak.has_ipa(a):
-                ipas.append(_reading(ak.tones_to_chao(a, col), _ipa_en(col, a), ml))
+                chao = ak.tones_to_chao(a, col)
+                ipas.append(_reading(chao, _ipa_en(col, a), ml, c=tone_class(col, chao)))
                 ipa_raw.append((a, ml))
             else:
                 roms.append((a, ml))
@@ -630,7 +635,8 @@ def build_entry(ch, bucket, zh, meta, rank, data, colidx, prov_conf, uh=None):
                 roms = [(r, ml) for r, ml, _ in picked]
                 labels = {r: k for r, _, k in picked if k}
             if loc_ipa:
-                ipas = [_reading(ak.tones_to_chao(a, col), _ipa_en(col, a)) for a in loc_ipa]
+                ipas = [_reading(ak.tones_to_chao(a, col), _ipa_en(col, a),
+                                 c=tone_class(col, ak.tones_to_chao(a, col))) for a in loc_ipa]
         # alternatives packed into one value: "hàng/hèn", Wu "chia˨˧,chi˨˧",
         # Hakka "sái, chhí" (a space inside a part is a word, kept whole)
         roms = [(part, ml) for r, ml in roms
@@ -643,7 +649,8 @@ def build_entry(ch, bucket, zh, meta, rank, data, colidx, prov_conf, uh=None):
                 disp = ak.tones_to_chao(r, col)
             en = ak.romanization_to_english(r, scheme) if scheme else ""
             audio = "" if unverified else _audio_key(col, r)
-            out.append(_reading(disp, en, ml, audio, labels.get(r, ""), unverified))
+            out.append(_reading(disp, en, ml, audio, labels.get(r, ""), unverified,
+                                tone_class(col, r, scheme)))
         out = list({r["t"]: r for r in out}.values())
         ipas = list({r["t"]: r for r in ipas}.values())
         if out:
@@ -674,7 +681,8 @@ def build_entry(ch, bucket, zh, meta, rank, data, colidx, prov_conf, uh=None):
                 a = a.replace("sh", "sʰ")
             disp = ak.tones_to_chao(a, col)
             en = _ipa_en(col, a) if col not in SINO else ""
-            out.append(_reading(disp, en, ml, _audio_key(col, a) if col == "Vietnamese" else ""))
+            out.append(_reading(disp, en, ml, _audio_key(col, a) if col == "Vietnamese" else "",
+                                c=tone_class(col, a)))
         out = list({r["t"]: r for r in out}.values())
         if out:
             v[colidx[col]] = out

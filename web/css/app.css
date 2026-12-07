@@ -317,6 +317,12 @@ label.field { display: grid; gap: 6px; font-size: 13px; font-weight: 600; color:
   margin-left: 4px; border-radius: 5px; font: 600 11px/1 var(--font-han); vertical-align: 2px;
   background: var(--jade-soft); color: var(--jade); cursor: help;
 }
+.tc {
+  display: inline-flex; align-items: center; padding: 0 4px; border-radius: 5px; margin-left: -3px;
+  font: 500 11px/1.6 var(--font-han); color: var(--muted); border: 1px solid var(--line-2);
+  vertical-align: 2px; cursor: help; white-space: nowrap;
+}
+.ipa-line .tc { margin-left: 4px; font-size: 10.5px; }
 .badge-k.l { background: var(--accent-soft); color: var(--accent); }
 .badge-q {
   display: inline-flex; align-items: center; padding: 1px 5px; border-radius: 6px; margin-left: 4px;

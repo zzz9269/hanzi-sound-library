@@ -1166,11 +1166,13 @@ _TONE_CONTOUR = {
     # 梁猷剛《海口方言詞典》/ Wikipedia "Haikou dialect".
     "haikou":  {"1": "24", "2": "21", "3": "213", "5": "35",
                 "6": "33", "7": "5", "8": "3", "9": "55"},
-    # Gan — Nanchang
-    "gan":     {"1": "42", "2": "24", "3": "213", "5": "45",
-                "6": "21", "7": "5", "8": "21"},
-    # Xiang — Changsha (New Xiang)
-    "xiang":   {"1": "33", "2": "13", "3": "41", "4": "55",
+    # Gan — Nanchang, Wiktionary's numbering (Chinese entry guidelines/Gan,
+    # after Xiong 1979): 1 陰平 42, 2 陽平 24, 3 上 213, 4 陰去 35, 5 陽去 11,
+    # 6 陰入 5, 7 陽入 2
+    "gan":     {"1": "42", "2": "24", "3": "213", "4": "35",
+                "5": "11", "6": "5", "7": "2"},
+    # Xiang — Changsha (New Xiang), Wiktionary's Module:hsn-pron
+    "xiang":   {"1": "33", "2": "13", "3": "41", "4": "45",
                 "5": "21", "6": "24"},
     # Jin — Taiyuan
     "jin":     {"1": "11", "2": "53", "3": "45", "4": "2", "5": "54"},

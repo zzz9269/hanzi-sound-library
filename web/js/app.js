@@ -138,9 +138,26 @@ const STRATUM = {
   v: ["白", "Vernacular (白讀): the everyday spoken reading"],
   l: ["文", "Literary (文讀): the reading used in formal words and when reciting classical texts"],
 };
-function readingHTML(r, { audio = "" } = {}) {
+// tone class (調類): the Middle Chinese tone a reading's tone comes from,
+// split by the initial's voicing where the variety split it
+const TONE_NAME = { 平: "level", 上: "rising", 去: "departing", 入: "entering (ends in a stop)" };
+function toneTitle(c) {
+  if (c === "輕聲") return "輕聲 neutral tone: unstressed, with no tone of its own";
+  if (c === "中入") return "中入 middle entering tone (下陰入): entering tone, voiceless initial, long vowel";
+  if (c === "長入") return "長入 long entering tone: an entering tone whose final stop was lost";
+  const half = c[0] === "陰" ? ", voiceless initial (陰)" : c[0] === "陽" ? ", voiced initial (陽)" : "";
+  const t = [...c].find((x) => TONE_NAME[x]);
+  return `${c}: the ${TONE_NAME[t] || ""} tone class${half}. Named after the Middle Chinese ${t} tone; `
+    + "this character's own Middle Chinese tone is on the Middle Chinese row";
+}
+const toneHTML = (r, mc = false) => r.c ? `<span class="tc" title="${esc(mc
+  ? `${r.c}: this reading had the ${TONE_NAME[r.c[0]]} tone in Middle Chinese, the source of every tone class above`
+  : toneTitle(r.c))}">${esc(r.c)}</span>` : "";
+
+function readingHTML(r, { audio = "", mc = false } = {}) {
   const k = STRATUM[r.k];
   return `<span class="reading${r.m ? " ml" : ""}"><span class="t">${esc(r.t)}</span>`
+    + toneHTML(r, mc)
     + (k ? `<span class="badge-k ${r.k}" title="${esc(k[1])}">${k[0]}</span>` : "")
     + (r.q ? `<span class="badge-q" title="Unverified spelling: from a survey spreadsheet that writes one letter for two vowels">?</span>` : "")
     + (r.m ? `<span class="badge-ml" title="Machine-predicted: inferred by a model, not attested in a source">ML</span>` : "")
@@ -165,7 +182,7 @@ function rowHTML(col, e, extra = "") {
   if (!perReading && col.audio?.startsWith("tts:")) rowPlay = ttsBtn(e.ch, col.audio.slice(4), { small: true, label: `Play ${col.label}` });
   const ipaLine = roms.length && ipas.length
     ? `<div class="ipa-line"><span class="lbl">IPA</span>${ipas.map((r) =>
-        `<span>${esc(r.t)}${r.m ? '<span class="badge-ml">ML</span>' : ""}</span>`).join("")}</div>` : "";
+        `<span>${esc(r.t)}${toneHTML(r)}${r.m ? '<span class="badge-ml">ML</span>' : ""}</span>`).join("")}</div>` : "";
   return `<div class="rd-row">
     <div class="rd-label"><b>${esc(col.label)}</b><span class="native">${esc(col.native || "")}</span><span class="scheme">${esc(col.scheme || "")}</span></div>
     <div class="rd-vals"><div class="readings">${items}${rowPlay}</div>${ipaLine}${extra}</div>
@@ -368,7 +385,7 @@ function histRows(e) {
   const mc = g("Middle Chinese"), mci = g("Middle Chinese (Baxter)");
   if (mc.length || mci.length) {
     out.push(simpleRow("Middle Chinese", "中古漢語", "~600 CE · Qieyun",
-      `<div class="readings">${mc.map((r) => readingHTML(r)).join("")}</div>`
+      `<div class="readings">${mc.map((r) => readingHTML(r, { mc: true })).join("")}</div>`
       + (mci.length ? `<div class="ipa-line" style="display:flex"><span class="lbl">IPA</span>${N.mergeForms(mci).map((r) => `<span>${esc(r.form)} <span style="color:var(--jade)">≈ ${esc(N.analyse(r.form, "mc").respell)}</span></span>`).join("")}</div>`
         + symbolsFold([["mc", "", N.mergeForms(mci)]], mc.map((r) => baxterToneBlock(r.t)).filter(Boolean)) : "")));
   }
