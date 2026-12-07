@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import collections
 import gzip
+import hashlib
 import heapq
 import json
 import re
@@ -186,13 +187,20 @@ def export(out: Path, verbose: bool = True) -> dict:
         entries = [json.loads(l) for l in gzip.open(p, "rt", encoding="utf-8")]
         if lang in ("ko", "vi"):
             entries = [x for e in entries for x in split_homographs(e, lang)]
+        # every file of the language carries this build's stamp (an array's
+        # last item, an index's "" key; dict.json has it as langs[lang].t), so
+        # the app can tell a file from another build: ids are positions, and
+        # an index from one build read with summaries from another lists the
+        # wrong words (a page left open across an update caches the new file
+        # under the old version)
+        stamp = hashlib.sha1(json.dumps(entries, ensure_ascii=False, sort_keys=True).encode()).hexdigest()[:10]
         size = 0
         d = out / "d" / lang
         for i in range(0, len(entries), ENTRY_SHARD):
-            size += _dump(d / f"{i // ENTRY_SHARD}.json", entries[i:i + ENTRY_SHARD])
+            size += _dump(d / f"{i // ENTRY_SHARD}.json", [*entries[i:i + ENTRY_SHARD], stamp])
         for i in range(0, len(entries), SUM_SHARD):
             size += _dump(d / f"s{i // SUM_SHARD}.json",
-                          [[e["h"], _reading(lang, e), _gloss(e)] for e in entries[i:i + SUM_SHARD]])
+                          [*([e["h"], _reading(lang, e), _gloss(e)] for e in entries[i:i + SUM_SHARD]), stamp])
         # key -> heap of the PER_KEY best (score, id); entries come in
         # commonness order, so ties keep the commoner word
         keys: dict[str, list] = {}
@@ -225,10 +233,10 @@ def export(out: Path, verbose: bool = True) -> dict:
         for ch, ids in starts.items():
             single[bucket(ch, BUCKETS1)].setdefault(ch, {})["p"] = sorted(ids)[:PREFIX_TOP]
         for b, m in multi.items():
-            size += _dump(out / "x" / lang / f"{b}.json", m)
+            size += _dump(out / "x" / lang / f"{b}.json", {"": stamp, **m})
         for b, m in single.items():
-            size += _dump(out / "x1" / lang / f"{b}.json", m)
-        meta["langs"][lang] = {"count": len(entries), "bytes": size}
+            size += _dump(out / "x1" / lang / f"{b}.json", {"": stamp, **m})
+        meta["langs"][lang] = {"count": len(entries), "bytes": size, "t": stamp}
         files[lang] = {"d": -(-len(entries) // ENTRY_SHARD), "s": -(-len(entries) // SUM_SHARD),
                        "x": "".join(sorted(multi)), "x1": "".join(sorted(single))}
         if verbose:

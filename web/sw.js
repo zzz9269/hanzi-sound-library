@@ -52,7 +52,8 @@ async function purgeOldData(v, dict) {
 
 async function cacheFirst(cacheName, req, ev) {
   const c = await caches.open(cacheName);
-  const hit = await c.match(req);
+  // cache: "reload" (dict.js, for a file from another build): past the cache
+  const hit = req.cache === "reload" ? null : await c.match(req);
   if (hit) return hit;
   const res = await fetch(req);
   if (res.ok || res.type === "opaque") {

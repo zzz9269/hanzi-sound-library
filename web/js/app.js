@@ -1392,6 +1392,14 @@ let dictTimer = 0, dictSeq = 0;
 
 async function dictReady() {
   X.setDownloaded((l) => offDict()[l] === (D.meta().dictV || D.meta().v));
+  // the dictionary was updated after this page loaded: reload once for the
+  // new one (a second time in one visit means the update is still reaching
+  // the server; say so rather than reload in a loop)
+  X.setOnStale?.(() => {
+    if (sessionStorage.getItem("dictStale")) { toast("The dictionary was just updated. Some results will show after a reload in a few minutes.", 5000); return; }
+    sessionStorage.setItem("dictStale", "1");
+    location.reload();
+  });
   try { await X.init(D.meta().dictV || D.meta().v); } catch { /* offline: reported below */ }
   return X.available();
 }

@@ -132,6 +132,12 @@ def test_export_per_language_index(tmp_path, monkeypatch):
     files = json.loads((out / "dict-files.json").read_text("utf-8"))["zh"]
     assert files["d"] == 1 and bucket("school") in [files["x"][i:i + 3] for i in range(0, len(files["x"]), 3)]
     assert dict_web.is_dict_file("x1/zh/abc.json") and not dict_web.is_dict_file("daily.json")
+    # every file carries the build stamp dict.json names (dict.js checks it)
+    t = meta["langs"]["zh"]["t"]
+    assert idx[""] == t and one[""] == t
+    for f in ("0.json", "s0.json"):
+        shard = json.loads((out / "d" / "zh" / f).read_text("utf-8"))
+        assert shard[-1] == t and len(shard) == 3
 
 
 def test_krdict_merge_hanja_per_entry(tmp_path):

@@ -10,22 +10,51 @@ let isDownloaded = () => false;
 /** fn(lang) → true when that language is saved for offline use. */
 export const setDownloaded = (fn) => { isDownloaded = fn; };
 
+const langOf = (path) => (path.match(/^(?:d|x|x1)\/(\w\w)\//) || [])[1];
+// the build stamp dict_web.py puts in every file: an array's last item, an
+// index's "" key
+const stampOf = (data) => (Array.isArray(data) ? data[data.length - 1] : data?.[""]);
+let onStale = () => {};
+/** fn() runs when this page's dictionary is older than the files it reads. */
+export const setOnStale = (fn) => { onStale = fn; };
+
+async function fetchJSON(path, init) {
+  let r;
+  try { r = await fetch(BASE + path + (VER ? `?v=${VER}` : ""), init); }
+  catch (err) { err.network = true; throw err; }
+  if (r.status === 404) return null;                // no key in this bucket
+  if (!r.ok) throw new Error(`${path}: HTTP ${r.status}`);
+  return r.json();
+}
+
+// A file from another build of the dictionary would point search hits at
+// the wrong words (ids are positions). That happens when a page left open
+// across an update fetches a file it hadn't cached: the server sends the new
+// one, filed under the old version. Fetch it again past every cache; if it
+// still doesn't match, this page's dictionary is the old one: onStale.
+async function load(path) {
+  const want = META?.langs?.[langOf(path)]?.t;
+  let data = await fetchJSON(path);
+  if (!data || !want || stampOf(data) === want) return data;
+  data = await fetchJSON(path, { cache: "reload" });
+  if (data && stampOf(data) === want) return data;
+  onStale();
+  throw Object.assign(new Error(`${path}: from another dictionary build`), { stale: true });
+}
+
 function get(path) {
   if (!cache.has(path)) {
-    const p = fetch(BASE + path + (VER ? `?v=${VER}` : "")).then((r) => {
-      if (r.status === 404) return null;          // no key in this bucket
-      if (!r.ok) throw new Error(`${path}: HTTP ${r.status}`);
-      return r.json();
-    }, (err) => {
+    const p = load(path).catch((err) => {
+      cache.delete(path);
+      if (err.stale) return null;
+      if (!err.network) throw err;
       // no connection: a downloaded language has every file that exists, so
       // a miss there is an empty bucket; other languages just can't be read
-      const lang = (path.match(/^(?:d|x|x1)\/(\w\w)\//) || [])[1];
+      const lang = langOf(path);
       if (!lang || !isDownloaded(lang)) status.offlineMiss = true;
-      cache.delete(path);
       if (path === "dict.json") throw err;
       return null;
     });
-    p.catch(() => cache.delete(path));
     cache.set(path, p);
   }
   return cache.get(path);
