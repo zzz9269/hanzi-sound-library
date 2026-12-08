@@ -130,8 +130,10 @@ def _keys(lang: str, e: dict):
         for s in b.get("s", [])[:6]:
             raw = s.get("g", "").lower()
             g = re.sub(r"\([^)]*\)", " ", raw)
-            # a whole, unqualified gloss: "school", "to love" (not "school (of thought)")
-            whole = {re.sub(r"^(to|a|an|the) ", "", x.strip()) for x in re.split(r"[;,]", raw) if "(" not in x}
+            # a whole, unqualified gloss: "school", "to love" (not "school (of
+            # thought)"); a classifier note isn't a qualifier: 學校 "school (CL:所[suo3])"
+            bare = re.sub(r"\s*\((?:cl|classifier)\b[^)]*\)", "", raw)
+            whole = {re.sub(r"^(to|a|an|the) ", "", x.strip()) for x in re.split(r"[;,]", bare) if "(" not in x}
             for w in re.findall(r"[a-z][a-z'\-]+", g):
                 if w in _STOP or len(w) < 2:
                     continue
@@ -162,6 +164,22 @@ def split_homographs(e: dict, lang: str = "ko") -> list[dict]:
     groups: dict[str, list] = {}
     for b in blocks:
         groups.setdefault(json.dumps(b.get("a") or [], ensure_ascii=False), []).append(b)
+    if lang == "ko":
+        # spellings of one word from two sources (KRDict 女동생, Wiktionary
+        # 女同生) agree wherever both use hanja: one group, both spellings
+        from .ko_hanja import compatible
+        merged: dict[str, list] = {}
+        for k, bs in groups.items():
+            forms = [f for f, _ in json.loads(k)]
+            into = next((m for m in merged if m != "[]" and forms and any(
+                compatible(f, g) for f in forms for g, _ in json.loads(m))), None)
+            if into is None:
+                merged[k] = list(bs)
+                continue
+            have = json.loads(into)
+            both = have + [x for x in json.loads(k) if x[0] not in {f for f, _ in have}]
+            merged[json.dumps(both, ensure_ascii=False)] = merged.pop(into) + bs
+        groups = merged
     sets = [{f for f, _ in json.loads(k)} for k in groups if k != "[]"]
     if not sets or any(a & b for i, a in enumerate(sets) for b in sets[i + 1:]):
         return [e]

@@ -115,15 +115,21 @@ export function stem(w) {
   for (const s of SUFFIXES) if (w.endsWith(s) && w.length - s.length >= 5) return w.slice(0, -s.length);
   return w.length >= 5 ? w : "";
 }
+const words = (g) => (g.toLowerCase().match(/[a-z][a-z'\-]+/g) || []).map((w) => w.replace(/['\-]/g, ""));
+
 /** The meaning to list for a summary found by an English query: the first
  *  one with the word itself, else the first with another form of it, else the
  *  first meaning. 수렴 searched as "convergent" lists "convergence", not
  *  "collection". Summaries carry the other meanings as their 4th item. */
 export function glossFor(q, s) {
   const k = fold(q), all = [s[2] || "", ...(s[3] || [])];
+  const ws = englishWords(q);
+  if (ws.length) {
+    const has = (g, w) => { const st = stem(w); return words(g).some((x) => x === w || (st && related(w, x, st))); };
+    return all.find((g) => ws.every((w) => has(g, w))) || all[0];
+  }
   if (!/^[a-z]+$/.test(k)) return all[0];
   const st = stem(k);
-  const words = (g) => (g.toLowerCase().match(/[a-z][a-z'\-]+/g) || []).map((w) => w.replace(/['\-]/g, ""));
   return all.find((g) => words(g).includes(k))
     || (st && all.find((g) => words(g).some((w) => related(k, w, st))))
     || all[0];
@@ -150,13 +156,64 @@ export function variants(k, table) {
   return out.filter((v) => v !== k).slice(0, 8);
 }
 
+// English words the index leaves out (mirrors _STOP in hanzihub/dict_web.py)
+const STOP = new Set(("a an the of to in on at for by with from as or and is be sb sth ones " +
+  "something somebody someone etc used also").split(" "));
+
+/** The words of an English query of more than one word, without the ones
+ *  the index leaves out: "younger sister" → [younger, sister], "to eat" → [eat]. */
+export function englishWords(q) {
+  if (!/[a-z]\s+[a-z]/i.test(q) || /[^\x00-\x7f]/.test(q)) return [];
+  return [...new Set(q.toLowerCase().split(/[^a-z'\-]+/).map(fold).filter((w) => w.length > 1 && !STOP.has(w)))];
+}
+
+// a meaning that is the phrase itself: "fairy tale" in "fairy tale; folktale"
+const isPhrase = (g, q) => (g || "").toLowerCase().split(/[;,]/)
+  .some((x) => x.replace(/\([^)]*\)/g, "").trim().replace(/^(to|a|an|the) /, "") === q);
+
+/** Entries whose English has every word of a multi-word query (or another
+ *  form of it: "younger sisters"), as [score, id, lang], best first: the
+ *  index keeps single words, so "younger sister" is found as both. */
+async function allWords(q, L) {
+  const ws = englishWords(q);
+  if (ws.length < 2) return [];
+  const phrase = q.toLowerCase().trim().replace(/\s+/g, " ").replace(/^(to|a|an|the) /, "");
+  const out = [];
+  await Promise.all(L.map(async (lang) => {
+    const files = await Promise.all(ws.map((w) => get(`x/${lang}/${bucket(w)}.json`)));
+    let best = null;                                   // id -> summed score
+    ws.forEach((w, n) => {
+      const f = files[n] || {}, st = stem(w), mine = new Map();
+      const add = (c, extra) => {
+        const id = Math.floor(c / 5), sc = c % 5 + extra;
+        if (!mine.has(id) || sc < mine.get(id)) mine.set(id, sc);
+      };
+      for (const c of f[w] || []) add(c, 0);
+      if (st) for (const x of Object.keys(f)) if (related(w, x, st)) for (const c of f[x]) add(c, 1);
+      if (!best) { best = mine; return; }
+      const next = new Map();
+      for (const [id, sc] of best) if (mine.has(id)) next.set(id, sc + mine.get(id));
+      best = next;
+    });
+    // the best 60 by score, with meanings that are the phrase itself first
+    const top = [...(best || [])].sort((x, y) => x[1] - y[1] || x[0] - y[0]).slice(0, 60);
+    const sums = await summaries(top.map(([id]) => lang + id));
+    top.forEach(([id, sc], i) => {
+      const s = sums[i];
+      out.push([s && [s[2], ...(s[3] || [])].some((g) => isPhrase(g, phrase)) ? sc - 20 : sc, id, lang]);
+    });
+  }));
+  return out.sort((x, y) => x[0] - y[0] || x[1] - y[1]);
+}
+
 /** Refs for a query, best first: exact key matches ranked by score (headword,
  *  then other spellings and readings, then English) and commonness, then keys
  *  that start with the query. ``langs`` limits the languages searched.
  *  Japanese is also searched with the query's kanji spellings, Chinese with
  *  the traditional spellings of Japanese kanji (see variants). */
 export async function search(q, { limit = 60, langs = null } = {}) {
-  const k = fold(q);
+  const ew = englishWords(q);
+  const k = ew.length === 1 ? ew[0] : fold(q);            // "to eat" is searched as "eat"
   if (!k) return [];
   status.offlineMiss = false;
   const L = (langs || Object.keys(META.langs)).filter((l) => META.langs[l]);
@@ -196,7 +253,13 @@ export async function search(q, { limit = 60, langs = null } = {}) {
   exact.sort((x, y) => x[0] - y[0] || x[1] - y[1]);
   forms.sort((x, y) => x[0] - y[0] || x[1] - y[1]);
   prefix.sort((x, y) => x[1] - y[1]);                 // commonest first
-  const refs = [...exact, ...forms, ...prefix].map(([, id, lang]) => lang + id);
+  const multi = await allWords(q, L);
+  // several English words: the run-together key ("icecream") stands for a
+  // headword or reading ("ni hao"); in English it comes after the entries
+  // that have each word ("ice-cream freezer" after アイスクリーム "ice cream")
+  const head = ew.length > 1 ? exact.filter((x) => x[0] % 5 < 2) : exact;
+  const late = ew.length > 1 ? exact.filter((x) => x[0] % 5 >= 2) : [];
+  const refs = [...head, ...multi, ...late, ...forms, ...prefix].map(([, id, lang]) => lang + id);
   return [...new Set(refs)].slice(0, limit);
 }
 

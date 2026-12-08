@@ -41,6 +41,8 @@ import unicodedata
 import zipfile
 from pathlib import Path
 
+from . import ko_hanja, ko_rom
+
 ROOT = Path(__file__).resolve().parent.parent
 OUT_DIR = ROOT / "data" / "dict"
 DEFAULT_SRC = Path.home() / "hanzi-dict-src"
@@ -672,7 +674,6 @@ _KO_POS = {"명사": "noun", "대명사": "pronoun", "수사": "numeral", "조�
            "접사": "affix", "의존 명사": "bound noun", "보조 동사": "auxiliary verb",
            "보조 형용사": "auxiliary adjective", "어미": "ending"}
 _KO_LEVEL = {"초급": 1, "중급": 2, "고급": 3}
-_HAN_OR_HANGUL = re.compile(r"[㐀-鿿\U00020000-\U0003ffff가-힣]+")
 
 
 
@@ -764,16 +765,25 @@ def krdict_merge(E: dict, src: Path) -> int:
         pos = _KO_POS.get(v.get("pos") or it["pos"])
         if pos:
             block["p"] = pos
-        # hanja: the view's 원어 marked 한자; else the list's origin when it is
-        # only hanja (and hangul, as in 工夫하다): never a loanword's source
-        han = v.get("hanja") or ([it["origin"]] if it["origin"] and _HAN_OR_HANGUL.fullmatch(it["origin"])
-                                 and re.search(r"[㐀-鿿]", it["origin"]) else [])
-        for h in han[:2]:
+        # hanja spelling the whole word, from the 원어: 空港버스 (空港bus),
+        # 先生님, 感歎하다 / 感嘆하다; a loanword's source (radio) gives none.
+        # The API view's 한자 is the hanja part only (空港), so it's placed in
+        # the word when the 원어 gives nothing
+        han = ko_hanja.from_origin(w, it["origin"]) or \
+            [f for f in (ko_hanja.place(w, h) for h in v.get("hanja") or []) if f]
+        # romanisation from KRDict's standard pronunciation, each one it allows
+        # (맛있다 [마딛따/마싣따] maditda / masitda); where it gives none (the
+        # same as the spelling, or a loanword) from the spelling
+        prons = [x.strip() for p in (v.get("pron") or [it["pron"]]) if p for x in p.split("/") if x.strip()]
+        rrs = tuple(dict.fromkeys(r for r in (ko_rom.romanize(w, x) for x in prons) if r))
+        spelled = ko_rom.romanize(w)
+        block["_rr"] = (rrs, True) if rrs else ((spelled,) if spelled else (), False)
+        for h in han[:3]:
             block.setdefault("a", []).append([h, "hanja"])
             if not any(a[0] == h for a in e.get("a", [])):
                 e.setdefault("a", []).append([h, "hanja"])
         # standard pronunciation, for THIS homograph (배 "belly" [배], 배 "times" [배ː])
-        prs = [p for p in dict.fromkeys(v.get("pron") or [it["pron"]]) if p and p != w][:2]
+        prs = [p for p in dict.fromkeys(prons) if p != w][:3]
         if prs:
             block["r"] = "[" + " / ".join(prs) + "]"
         e["d"].insert(sum(1 for b in e["d"] if b["src"] == "KRDict"), block)
@@ -817,6 +827,16 @@ def krdict_merge(E: dict, src: Path) -> int:
         for b in kr:
             del b["_k"]
         e["d"] = kr + [b for b in e["d"] if b["src"] != "KRDict"]
+        # romanisation: from KRDict's standard pronunciation over Wiktionary's
+        # (신입 [시닙] sinip, not sinnip), if the homographs agree; from the
+        # spelling only where Wiktionary has none
+        got = [b.pop("_rr") for b in kr]
+        std = {r for r, given in got if given}
+        spelled = {r for r, _ in got}
+        if len(std) == 1:
+            e.setdefault("r", {})["rom"] = list(std.pop())
+        elif not std and not e.get("r", {}).get("rom") and len(spelled) == 1 and () not in spelled:
+            e.setdefault("r", {})["rom"] = list(spelled.pop())
         # one pronunciation for every homograph: say it once, at the top
         rs = {b.get("r") for b in kr}
         if len(rs) == 1 and None not in rs:
@@ -859,7 +879,8 @@ def build_wikt(lang: str, src: Path):
         w = (d.get("word") or "").strip()
         if not w:
             continue
-        senses = [s for s in wikt_senses(d) if not s.get("fo")]
+        # (a sense whose gloss is only a label, "(onomatopoeia)", says nothing)
+        senses = [s for s in wikt_senses(d) if not s.get("fo") and s.get("g")]
         if not senses:
             continue
         e = E.get(w)
@@ -873,17 +894,29 @@ def build_wikt(lang: str, src: Path):
         for f in forms:
             t = tuple(f.get("tags") or [])
             form = f.get("form", "").strip()
-            if t in han_tags and re.search(r"[㐀-鿿\U00020000-\U0003ffff]", form) \
-                    and len(form) <= 8 and not any(a[0] == form for a in block.get("a", [])) \
-                    and len(block.get("a", [])) < 3:
-                # per etymology: 사랑 "love" has none, 사랑 "guest room" is 舍廊
-                block.setdefault("a", []).append([form, label])
-                if not any(a[0] == form for a in e.get("a", [])):
-                    e.setdefault("a", []).append([form, label])
+            if t in han_tags and re.search(r"[㐀-鿿\U00020000-\U0003ffff]", form) and len(form) <= 8:
+                # Korean: whole-word spellings only (先生 for 선생님 → 先生님,
+                # or none if it can't be placed), one per alternative (便紙/片紙)
+                alts = [form] if lang != "ko" else \
+                    [x for x in (ko_hanja.place(w, a) for a in ko_hanja.split_alternatives(form)) if x]
+                for form in alts:
+                    if any(a[0] == form for a in block.get("a", [])) or len(block.get("a", [])) >= 3:
+                        continue
+                    # per etymology: 사랑 "love" has none, 사랑 "guest room" is 舍廊
+                    block.setdefault("a", []).append([form, label])
+                    if not any(a[0] == form for a in e.get("a", [])):
+                        e.setdefault("a", []).append([form, label])
             elif "romanization" in t and lang == "ko":
                 rr = e.setdefault("r", {}).setdefault("rom", [])
                 if form not in rr:
                     rr.append(form)
+        if lang == "ko" and not block.get("a"):
+            # no hanja form, but the etymology spells the parts: 열심(熱心) + -히
+            f = ko_hanja.from_etymology(w, d.get("etymology_templates") or [])
+            if f:
+                block["a"] = [[f, label]]
+                if not any(a[0] == f for a in e.get("a", [])):
+                    e.setdefault("a", []).append([f, label])
         if lang == "vi" and re.match(r"[㐀-鿿\U00020000-\U0003ffff]", w):
             # a character's own entry (𤌄): its quốc ngữ readings, Nôm (chả)
             # and Sino-Vietnamese (chử), so it isn't shown without Vietnamese
@@ -963,6 +996,37 @@ def build_wikt(lang: str, src: Path):
     print(f"[dict] {lang}: {len(E):,} Wiktionary words")
     if lang == "ko":
         krdict_merge(E, src)
+        # not Korean words: Wiktionary's entries for single hanja (㐘 "rice"; the
+        # character pages have their Korean readings), braille cells, punctuation
+        for w in [w for w, e in E.items() if not re.search(r"[가-힣ㄱ-ㆎᄀ-ᇿA-Za-z]", w)
+                  or re.search(r"[⠀-⣿]", w)
+                  or all(b.get("p") == "punct" for b in e["d"])]:
+            del E[w]
+
+        def rom_of(w):
+            r = E.get(w, {}).get("r", {}).get("rom") or []
+            return r[0] if len(r) == 1 else ko_rom.romanize(w)
+
+        # the rest: a phrase word by word (건강 관리: each word's own), a prefix
+        # or suffix without its hyphen (남- nam-), otherwise from the spelling
+        # where the rules settle the pronunciation
+        n = 0
+        for e in E.values():
+            if e.get("r", {}).get("rom"):
+                continue
+            h = e["h"]
+            core = h.strip("-")
+            if " " in core:
+                parts = [rom_of(x) for x in core.split(" ")]
+                rr = " ".join(parts) if all(parts) else None
+            else:
+                rr = ko_rom.romanize(core)
+            if rr:
+                rr = ("-" if h.startswith("-") else "") + rr + ("-" if h.endswith("-") and core else "")
+                e.setdefault("r", {})["rom"] = [rr]
+                n += 1
+        print(f"[dict] ko: {sum(bool(e.get('r', {}).get('rom')) for e in E.values()):,} of {len(E):,} words "
+              f"romanised ({n:,} from the spelling alone)")
     sents = tatoeba(src, TATOEBA_LANGS[lang]).get(TATOEBA_LANGS[lang][0], [])
     if lang == "vi":
         heads = {}

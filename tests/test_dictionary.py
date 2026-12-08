@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from hanzihub.dict_web import bucket, fold
+from hanzihub.dict_web import bucket, fold, split_homographs
 from hanzihub.dictionary import _jm_pos, _merge_blocks, kana_romaji, translation_fits, zh_readings
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -295,3 +295,83 @@ def test_krdict_export_rows():
     assert X.examples(r["용례"]) == [{"type": "구", "t": "가늠이 되다."}, {"type": "대화", "t": "몇 층이야?"},
                                      {"type": "대화", "t": "모르겠어."}]
     assert X._sim("건강을 유지하거나 회복하기 위해 특별히 마련한 식사.", "건강을 유지하거나 회복하기 위하여 특별히 마련한 식사.") > 0.6
+
+
+@pytest.mark.parametrize("word, pron, rr", [
+    ("학교", "학꾜", "hakgyo"),            # tensing isn't written
+    ("신라", "실라", "silla"),
+    ("국민", "궁민", "gungmin"),
+    ("좋다", "조ː타", "jota"),
+    ("착하다", "차카다", "chakhada"),       # ㅎ after ㄱ written, as Wiktionary does
+    ("깨끗하다", "깨끄타다", "kkaekkeuthada"),
+    ("바닷가", "바다까", "badatga"),        # 사이시옷
+    ("없이", "업ː씨", "eopsi"),
+    ("희망", "히망", "huimang"),            # 의 keeps its spelling
+    ("가져오다", "가저오다", "gajeooda"),
+    ("뱃놀이", "밴놀이", "baennori"),
+    ("알약", "알략", "allyak"),             # ㄴ-insertion, as the standard pronunciation has it
+    ("라디오", None, "radio"),
+    ("공항버스", None, "gonghangbeoseu"),
+    ("싫어하다", None, "sireohada"),
+    ("묻히다", None, "muchida"),
+    ("핫라인", None, "hannain"),
+    ("솜이불", None, None),                 # ㄴ-insertion possible: not guessed
+    ("신라", None, None),                   # ㄴ+ㄹ: [ㄹㄹ] or [ㄴㄴ], not guessed
+    ("맛없다", None, None),                 # linking across a word boundary: not guessed
+    ("밟다", None, None),
+])
+def test_korean_romanisation(word, pron, rr):
+    from hanzihub.ko_rom import romanize
+    assert romanize(word, pron) == rr
+
+
+def test_korean_hanja_whole_word():
+    from hanzihub import ko_hanja as K
+    assert K.from_origin("공항버스", "空港bus") == ["空港버스"]
+    assert K.from_origin("선생님", "先生님") == ["先生님"]
+    assert K.from_origin("감탄하다", "感歎/感嘆하다") == ["感歎하다", "感嘆하다"]
+    assert K.from_origin("그리스도교", "←Kristos敎") == ["그리스도敎"]
+    assert K.from_origin("곤색", "kon[紺]色") == ["곤色"]
+    assert K.from_origin("곤란", "困難▽") == ["困難"]
+    assert K.from_origin("요금제", "料\uf90a制") == ["料金制"]        # compatibility ideograph
+    assert K.from_origin("대출 이자", "貸出利子") == ["貸出 利子"]
+    assert K.from_origin("라디오", "radio") == []
+    assert K.from_origin("짜장면", "←zhajiangmian[炸醬麵]") == []        # a Chinese loan, not Sino-Korean
+    assert K.from_origin("먼젓번", "먼저番") == ["먼젓番"]
+    assert K.place("선생님", "先生") == "先生님"
+    assert K.place("여동생", "女") == "女동생"
+    assert K.place("공항버스", "空港") == "空港버스"
+    assert K.place("미소", "味噌", check=True) is None              # 噌 isn't read 소
+    assert K.from_etymology("열심히", [{"name": "af", "args": {"1": "ko", "2": "열심(熱心)<t:enthusiasm>", "3": "-히"}}]) == "熱心히"
+    assert K.compatible("女동생", "女同生") and not K.compatible("時間", "時艱")
+
+
+def test_split_homographs_merges_one_words_spellings():
+    e = {"h": "여동생", "d": [
+        {"src": "KRDict", "s": [{"g": "younger sister"}], "a": [["女동생", "hanja"]]},
+        {"src": "Wiktionary", "s": [{"g": "little sister"}], "a": [["女同生", "hanja"]]}],
+        "a": [["女동생", "hanja"], ["女同生", "hanja"]]}
+    out = split_homographs(e)
+    assert len(out) == 1 and [f for f, _ in out[0]["a"]] == ["女동생", "女同生"]
+    e2 = {"h": "시간", "d": [
+        {"src": "KRDict", "s": [{"g": "time"}], "a": [["時間", "hanja"]]},
+        {"src": "Wiktionary", "s": [{"g": "hardships"}], "a": [["時艱", "hanja"]]}]}
+    assert len(split_homographs(e2)) == 2
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="needs node")
+def test_english_phrase_words_js():
+    url = (ROOT / "web" / "js" / "dict.js").as_uri()
+    js = (f"import {{ englishWords, glossFor }} from {json.dumps(url)};"
+          "console.log(JSON.stringify([englishWords('younger sister'), englishWords('to eat'),"
+          " englishWords('school'), englishWords('학교'),"
+          " glossFor('younger sister', ['누이', '', 'sister', ['younger sister']])]));")
+    out = subprocess.run(["node", "--input-type=module", "-e", js], capture_output=True,
+                         text=True, encoding="utf-8", check=True).stdout
+    assert json.loads(out) == [["younger", "sister"], ["eat"], [], [], "younger sister"]
+
+
+def test_classifier_note_keeps_whole_gloss():
+    from hanzihub.dict_web import _keys
+    assert dict(_keys("zh", {"h": "學校", "d": [{"s": [{"g": "school (CL:所[suo3])"}]}]}))["school"] == 2
+    assert dict(_keys("zh", {"h": "學派", "d": [{"s": [{"g": "school (of thought)"}]}]}))["school"] == 3
