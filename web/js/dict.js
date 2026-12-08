@@ -101,6 +101,26 @@ export function bucket(key, n = META?.buckets || 2048) {
 
 const parseRef = (ref) => ({ lang: ref.slice(0, 2), id: +ref.slice(2) });
 
+// English word forms: convergent, converge, convergence and converging all
+// stem to "converg", so a search for one finds glosses using another. Only
+// these endings, and only stems of 5+ letters: "general" and "generation"
+// stay apart (no -al), and so do "present" and "press" ("pres" is too short).
+// No -er (office, officer), and a bare word never matches itself plus -e
+// (scrap, scrape): see related().
+const SUFFIXES = ["ations", "ation", "ences", "encies", "ence", "ency", "ances", "ance", "ancy",
+  "ities", "ity", "iness", "ness", "ions", "ion", "ents", "ent", "ants", "ant", "ives", "ive",
+  "ingly", "ings", "ing", "edly", "ied", "ies", "ed", "es", "ly", "s", "e", "y"];
+export function stem(w) {
+  if (!/^[a-z]+$/.test(w)) return "";
+  for (const s of SUFFIXES) if (w.endsWith(s) && w.length - s.length >= 5) return w.slice(0, -s.length);
+  return w.length >= 5 ? w : "";
+}
+/** Whether key x is another form of query word k whose stem is st. */
+export function related(k, x, st) {
+  if (x === k || !x.startsWith(st) || stem(x) !== st) return false;
+  return !((x === st && k === st + "e") || (k === st && x === st + "e"));
+}
+
 /** Other spellings of a query in Chinese characters, from dict.json's
  *  tables: as Japanese kanji for Japanese (學校 → 学校, 气 → 気), as
  *  traditional characters for Chinese (駅 → 驛). Converted forms first. */
@@ -135,7 +155,8 @@ export async function search(q, { limit = 60, langs = null } = {}) {
   }
   const files = await Promise.all(jobs.map(([l, key]) =>
     get(`${one ? "x1" : "x"}/${l}/${one ? bucket(key, META.buckets1 || 256) : bucket(key)}.json`)));
-  const exact = [], prefix = [];
+  const exact = [], forms = [], prefix = [];
+  const st = one ? "" : stem(k);
   // a converted spelling's hits rank after the hits for what was typed
   jobs.forEach(([lang, key, alt = 0], n) => {
     const f = files[n] || {};
@@ -149,10 +170,19 @@ export async function search(q, { limit = 60, langs = null } = {}) {
     const keys = Object.keys(f).filter((x) => x !== key && x.startsWith(key));
     keys.sort((x, y) => x.length - y.length);
     for (const x of keys) for (const c of f[x]) if (c % 5 < 2) prefix.push([x.length, Math.floor(c / 5), lang]);
+    // other English forms of the word (a stem shares the query's first two
+    // letters, so its keys are in this same file)
+    if (st && key === k) {
+      for (const x of Object.keys(f)) {
+        if (!related(key, x, st)) continue;
+        for (const c of f[x]) if (c % 5 >= 2) forms.push([c % 5, Math.floor(c / 5), lang]);
+      }
+    }
   });
   exact.sort((x, y) => x[0] - y[0] || x[1] - y[1]);
+  forms.sort((x, y) => x[0] - y[0] || x[1] - y[1]);
   prefix.sort((x, y) => x[1] - y[1]);                 // commonest first
-  const refs = [...exact, ...prefix].map(([, id, lang]) => lang + id);
+  const refs = [...exact, ...forms, ...prefix].map(([, id, lang]) => lang + id);
   return [...new Set(refs)].slice(0, limit);
 }
 

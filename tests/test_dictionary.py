@@ -62,6 +62,26 @@ def test_search_variants_js():
     assert v[2] == [] and v[3] == []
 
 
+@pytest.mark.skipif(not shutil.which("node"), reason="needs node")
+def test_english_stem_js():
+    url = (ROOT / "web" / "js" / "dict.js").as_uri()
+    words = ["convergent", "converge", "convergence", "converging", "converged",
+             "general", "generation", "present", "press", "happiness", "cat"]
+    js = (f"import {{ stem, related }} from {json.dumps(url)};"
+          f"console.log(JSON.stringify([{json.dumps(words)}.map(stem),"
+          " related('scrap', 'scrape', 'scrap'), related('office', 'officer', stem('office')),"
+          " related('convergent', 'converge', 'converg')]));")
+    out = subprocess.run(["node", "--input-type=module", "-e", js], capture_output=True,
+                         text=True, encoding="utf-8", check=True).stdout
+    stems, scrape, officer, converge = json.loads(out)
+    s = dict(zip(words, stems))
+    assert not scrape and not officer and converge
+    assert len({s[w] for w in words[:5]}) == 1 and s["convergent"] == "converg"
+    assert s["general"] != s["generation"]
+    assert s["present"] != s["press"]
+    assert s["cat"] == ""
+
+
 @pytest.mark.parametrize("kana, rom", [
     ("たべる", "taberu"), ("きょう", "kyou"), ("がっこう", "gakkou"), ("しんぶん", "shinbun"),
     ("コーヒー", "koohii"), ("ちょっと", "chotto"), ("まっちゃ", "matcha"), ("き", "ki"),
