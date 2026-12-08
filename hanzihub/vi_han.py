@@ -14,6 +14,7 @@ spelling (văn chương is listed under both 文章 and 紋章: neither is used)
 """
 from __future__ import annotations
 
+import itertools
 import json
 import re
 import unicodedata
@@ -23,7 +24,7 @@ from pathlib import Path
 from .sinoxenic import telex_to_vietnamese
 
 ROOT = Path(__file__).resolve().parent.parent
-_HAN = re.compile(r"^[㐀-鿿豈-﫿\U00020000-\U0003ffff]+$")
+_HAN = re.compile("^[\u3400-\u9fff\uf900-\ufaff\U00020000-\U0003ffff]+$")
 _TONES = {"̀", "́", "̃", "̉", "̣"}
 
 
@@ -65,7 +66,7 @@ def readings(kaikki_vi: Path | None = None) -> dict[str, set[str]]:
                     for g in s.get("glosses") or []:
                         m = re.match(r"Sino-Vietnamese reading of ([^(“]+)", g)
                         if m:
-                            for c in re.findall(r"[㐀-鿿豈-﫿\U00020000-\U0003ffff]", m.group(1)):
+                            for c in re.findall("[\u3400-\u9fff\uf900-\ufaff\U00020000-\U0003ffff]", m.group(1)):
                                 R.setdefault(c, set()).add(syl_key(d["word"]))
     # MCPDict writes 説 絶, Wiktionary 說 絕: a character reads as its variants do
     var: dict[str, set[str]] = {}
@@ -125,6 +126,98 @@ def etym_han(d: dict) -> str:
             # 1, 3, 5 …: characters; 2, 4, 6 …: their glosses
             return "".join(a.get(str(i), "") for i in range(1, 20, 2))
     return ""
+
+
+# {{vi-etym-sino|公主|hv=n|3=công chủ}}: "Non-Sino-Vietnamese reading of
+# Chinese 公主 (SV: công chủ)", the word công chúa. Any of these flags, set to
+# anything, makes parameter 3 the standard reading instead of characters.
+_NON_SV = ("hv", "preMC", "nat")
+
+
+def _alts(arg: str) -> list[str]:
+    """倡/唱, 士, 仕 → each spelling; 倚; 奇; 其 (a list of guesses) → none."""
+    if ";" in arg:
+        return []
+    return [x for x in re.split(r"\s*[/,，]\s*", arg.strip()) if _HAN.match(x)]
+
+
+def etym_spellings(d: dict) -> list[tuple[str, bool]]:
+    """Every spelling a Vietnamese entry's etymology names, with whether the
+    word reads it the Sino-Vietnamese way:
+
+    * 海 sea 產 product → 海產;
+    * 四靈, then its parts 四 four 靈 spirit → 四靈;
+    * 倡/唱 → both;
+    * hv=n, công chúa from 公主 (SV công chủ) → 公主, not read as Sino-Vietnamese.
+    """
+    out: list[tuple[str, bool]] = []
+    for t in d.get("etymology_templates") or []:
+        if t.get("name") != "vi-etym-sino":
+            continue
+        a = t.get("args") or {}
+        if any(a.get(f) for f in _NON_SV):
+            out += [(x, False) for x in _alts(a.get("1", ""))]
+            continue
+        parts = [_alts(a[str(i)]) for i in range(1, 20, 2) if a.get(str(i))]
+        if not parts or not all(parts):
+            continue
+        out += [(x, True) for x in parts[0]]
+        if len(parts) > 1:
+            out += [("".join(p), True) for p in itertools.product(*parts)][:6]
+    return list(dict.fromkeys(out))
+
+
+def attested(R: dict[str, set[str]], kaikki_vi: Path) -> dict[str, set[str]]:
+    """R plus the readings Wiktionary's etymologies give a character in two
+    different words or more. 命 is mạng in cách mạng, tính mạng and sinh mạng;
+    潮 is trào in phong trào and cao trào; 主 is chúa in công chúa and Thiên
+    Chúa. A reading seen in one word only is not enough: thoát y vũ names
+    脫衣無, a slip for 舞, and phô trương thanh thế only repeats phô trương.
+    Only words of two syllables or more count, and only where another of
+    their syllables has its usual reading, so that the characters line up
+    with the syllables."""
+    seen: dict[tuple[str, str], set[str]] = {}
+    with open(kaikki_vi, encoding="utf-8") as f:
+        for line in f:
+            if "vi-etym-sino" not in line:
+                continue
+            d = json.loads(line)
+            syl = syllables(d.get("word") or "")
+            if len(syl) < 2 or d.get("pos") == "romanization":
+                continue
+            for h, _ in etym_spellings(d):
+                if len(h) != len(syl):
+                    continue
+                keys = [syl_key(s) for s in syl]
+                new = [(c, k) for c, k in zip(h, keys) if k not in R.get(c, ())]
+                if len(new) < len(syl):
+                    for p in new:
+                        seen.setdefault(p, set()).add(" ".join(keys))
+    out = {c: set(v) for c, v in R.items()}
+    for (c, k), words in seen.items():
+        # phô trương thanh thế repeats phô trương: one word, not two
+        own = [w for w in words if not any(o != w and f" {o} " in f" {w} " for o in words)]
+        if len(own) >= 2:
+            out.setdefault(c, set()).add(k)
+    return out
+
+
+# a borrowing written with characters ({{bor|vi|ltc|消化}}, {{der|vi|ja|経済}}),
+# not a colloquial one read the Cantonese or Mandarin way (xá xíu 叉燒)
+_LOAN_SOURCES = {"zh", "ltc", "lzh", "och", "ja"}
+
+
+def loan_spellings(d: dict) -> list[str]:
+    """The characters of a word borrowed from Literary or Middle Chinese, or
+    from Sino-Japanese, that the entry's etymology names."""
+    out = []
+    for t in d.get("etymology_templates") or []:
+        a = t.get("args") or {}
+        if t.get("name") in ("bor", "bor+", "lbor", "der", "der+") and a.get("2") in _LOAN_SOURCES:
+            h = (a.get("3") or "").strip().rstrip("/")
+            if _HAN.match(h) and h not in out:
+                out.append(h)
+    return out
 
 
 def descendants(src: Path) -> dict[str, set[str]]:

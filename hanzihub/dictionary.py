@@ -865,16 +865,34 @@ def build_wikt(lang: str, src: Path):
     if lang == "vi":
         from . import vi_han
         vR, vhz = vi_han.readings(src / KAIKKI["vi"]), vi_han.load_hz()
+        vA = vi_han.attested(vR, src / KAIKKI["vi"])
 
         def own_han(d, w):
-            """chữ Hán the entry's etymology names (hải sản → 海產), if they fit."""
-            h = vi_han.etym_han(d)
-            if not h:
-                return ""
-            for cand in (h, vi_han.traditional(h, vhz)):
-                if vi_han.fits(w, cand, vR, own=len(vi_han.syllables(w)) > 1):
-                    return cand
-            return ""
+            """chữ Hán the entry's etymology names, if they fit: hải sản → 海產,
+            cách mạng → 革命, công chúa → 公主 (read the Vietnamese way), Trung
+            → 中 or 忠. At most three. A one-syllable word read other than
+            the Sino-Vietnamese way (u from 嫗) names where it comes from, not
+            how it is written, so it gets none. A word borrowed from Literary
+            or Middle Chinese or from Japanese (tiêu hoá ← 消化) is used only
+            when the entry names no other, and only for two syllables or
+            more."""
+            multi = len(vi_han.syllables(w)) > 1
+            out = []
+            for h, sino in vi_han.etym_spellings(d):
+                if not sino and not multi:
+                    continue
+                for cand in (h, vi_han.traditional(h, vhz)):
+                    if vi_han.fits(w, cand, vA, own=multi):
+                        if cand not in out:
+                            out.append(cand)
+                        break
+            if not out and multi:
+                for h in vi_han.loan_spellings(d):
+                    for cand in (h, vi_han.traditional(h, vhz)):
+                        if vi_han.fits(w, cand, vA) and cand not in out:
+                            out.append(cand)
+                            break
+            return out[:3]
     for d in kaikki_lines(src / KAIKKI[lang]):
         w = (d.get("word") or "").strip()
         if not w:
@@ -942,11 +960,11 @@ def build_wikt(lang: str, src: Path):
                    and (t.get("args") or {}).get("2") not in _VI_HAN_SOURCES
                    for t in d.get("etymology_templates") or []):
                 block["_loan"] = 1            # ti vi < French: no Nôm (卑微 is a pun)
-            h = own_han(d, w)
-            if h and not any(a[0] == h for a in block.get("a", [])):
-                block.setdefault("a", []).insert(0, [h, "Hán tự"])
+            for i, h in enumerate(own_han(d, w)):
+                if not any(a[0] == h for a in block.get("a", [])):
+                    block.setdefault("a", []).insert(i, [h, "Hán tự"])
                 if not any(a[0] == h for a in e.get("a", [])):
-                    e.setdefault("a", []).insert(0, [h, "Hán tự"])
+                    e.setdefault("a", []).insert(i, [h, "Hán tự"])
     if lang == "vi":
         # a Chinese entry's "Vietnamese: an toàn (安全)", for words whose own
         # entry doesn't say: only words of two syllables or more (one syllable

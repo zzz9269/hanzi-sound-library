@@ -255,6 +255,44 @@ def test_vi_han_reading_check():
     assert vi_han.etym_han(d) == "海產"
 
 
+def _sino(*args, **kw):
+    a = {str(i + 1): v for i, v in enumerate(args)} | kw
+    return {"etymology_templates": [{"name": "vi-etym-sino", "args": a}]}
+
+
+def test_vi_etym_spellings():
+    from hanzihub import vi_han
+    S = vi_han.etym_spellings
+    assert ("海產", True) in S(_sino("海", "sea", "產", "product"))
+    assert ("四靈", True) in S(_sino("四靈", "", "四", "four", "靈", "spirit"))    # whole, then parts
+    assert S(_sino("倡/唱")) == [("倡", True), ("唱", True)]
+    # công chúa: "Non-Sino-Vietnamese reading of Chinese 公主 (SV: công chủ)"
+    assert S(_sino("公主", "", "công chủ", hv="n")) == [("公主", False)]
+    assert S(_sino("萬", "", "vạn", preMC="y")) == [("萬", False)]
+    assert S(_sino("不", "not", "倚; 奇; 其", "")) == []                          # a list of guesses
+    loan = {"etymology_templates": [{"name": "der", "args": {"1": "vi", "2": "ltc", "3": "消化"}},
+                                    {"name": "bor", "args": {"1": "vi", "2": "yue", "3": "叉燒"}}]}
+    assert vi_han.loan_spellings(loan) == ["消化"]                                # not Cantonese xá xíu
+
+
+def test_vi_attested_readings(tmp_path):
+    from hanzihub import vi_han
+    k = vi_han.syl_key
+    R = {"革": {k("cách")}, "命": {k("mệnh")}, "致": {k("trí")}, "性": {k("tính")},
+         "脫": {k("thoát")}, "衣": {k("y")}, "無": {k("vô")}}
+    words = [("cách mạng", _sino("革命")), ("trí mạng", _sino("致命")), ("tính mạng", _sino("性命")),
+             ("thoát y vũ", _sino("脫衣", "", "無")),           # a slip for 舞, in one word only
+             ("cách mạng hoá", _sino("革命化"))]
+    p = tmp_path / "vi.jsonl"
+    p.write_text("\n".join(json.dumps(d | {"word": w, "pos": "noun"}, ensure_ascii=False)
+                           for w, d in words), "utf-8")
+    A = vi_han.attested(R, p)
+    assert k("mạng") in A["命"]                 # three words
+    assert k("vũ") not in A["無"]               # one
+    assert vi_han.fits("sinh mạng", "生命", A | {"生": {k("sinh")}})
+    assert not vi_han.fits("mạng", "命", R)
+
+
 def test_nnv_telex_and_check():
     from hanzihub import vi_han
     assert vi_han.telex_syllable("hoom") == "hôm"
