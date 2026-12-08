@@ -1404,9 +1404,9 @@ async function dictReady() {
   return X.available();
 }
 
-function resultHTML(ref, s) {
+function resultHTML(ref, s, q) {
   if (!s) return "";
-  const [h, r, g] = s;
+  const [h, r] = s, g = X.glossFor(q, s);
   const lang = ref.slice(0, 2);
   return `<a class="res dres" href="#/w/${ref}"><span class="g han">${esc(h)}</span><span class="p">${esc(r)}</span><span class="d">${esc(g)}</span><span class="c">${esc(X.LANG[lang].short)}</span></a>`;
 }
@@ -1426,7 +1426,7 @@ async function dictResults(q, out) {
   if (!refs.length) { out.innerHTML = offNote || `<div class="empty"><span class="han">無</span>No entries for “${esc(q)}”.</div>`; return; }
   // one section per language, in the order the first hit of each appears
   const groups = new Map();
-  refs.forEach((r, i) => { const l = r.slice(0, 2); if (!groups.has(l)) groups.set(l, []); groups.get(l).push(resultHTML(r, sums[i])); });
+  refs.forEach((r, i) => { const l = r.slice(0, 2); if (!groups.has(l)) groups.set(l, []); groups.get(l).push(resultHTML(r, sums[i], q)); });
   out.innerHTML = offNote + [...groups].map(([l, items]) => groups.size > 1
     ? `<section class="section"><div class="section-head"><h2>${esc(X.LANG[l].name)}</h2><span class="han">${esc(X.LANG[l].native)}</span></div><div class="results">${items.join("")}</div></section>`
     : `<div class="results">${items.join("")}</div>`).join("");

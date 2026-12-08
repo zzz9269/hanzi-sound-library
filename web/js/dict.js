@@ -115,6 +115,20 @@ export function stem(w) {
   for (const s of SUFFIXES) if (w.endsWith(s) && w.length - s.length >= 5) return w.slice(0, -s.length);
   return w.length >= 5 ? w : "";
 }
+/** The meaning to list for a summary found by an English query: the first
+ *  one with the word itself, else the first with another form of it, else the
+ *  first meaning. 수렴 searched as "convergent" lists "convergence", not
+ *  "collection". Summaries carry the other meanings as their 4th item. */
+export function glossFor(q, s) {
+  const k = fold(q), all = [s[2] || "", ...(s[3] || [])];
+  if (!/^[a-z]+$/.test(k)) return all[0];
+  const st = stem(k);
+  const words = (g) => (g.toLowerCase().match(/[a-z][a-z'\-]+/g) || []).map((w) => w.replace(/['\-]/g, ""));
+  return all.find((g) => words(g).includes(k))
+    || (st && all.find((g) => words(g).some((w) => related(k, w, st))))
+    || all[0];
+}
+
 /** Whether key x is another form of query word k whose stem is st. */
 export function related(k, x, st) {
   if (x === k || !x.startsWith(st) || stem(x) !== st) return false;

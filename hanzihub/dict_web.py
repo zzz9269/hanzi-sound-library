@@ -5,7 +5,7 @@ nothing beyond the standard library, so it runs in CI.
 Layout under web/data/ (one index per language, so each language can be
 downloaded for offline use on its own):
   d/<lang>/<n>.json       full entries, ENTRY_SHARD per file, in commonness order
-  d/<lang>/s<n>.json      one-line summaries [headword, reading, gloss],
+  d/<lang>/s<n>.json      one-line summaries [headword, reading, gloss, other meanings?],
                           SUM_SHARD per file, for result lists
   x/<lang>/<bucket>.json  search keys of 2+ characters, bucketed by a hash of
                           the key's first two characters: {key: [code, …]}
@@ -76,6 +76,26 @@ def _gloss(e: dict) -> str:
             if g:
                 return g[:70]
     return ""
+
+
+def _more(e: dict) -> list:
+    """The other meanings English search finds the entry by (the senses _keys
+    reads), so the list can show the one that matched: 수렴 is found by
+    "convergence", its second meaning, not by "collection"."""
+    first, out = _gloss(e), []
+    for b in e.get("d", []):
+        for s in b.get("s", [])[:6]:
+            g = re.sub(r"\s*\([^)]*\)", "", s.get("g", "")).strip(" ;,")[:70]
+            if g and g != first and g not in out:
+                out.append(g)
+    return out
+
+
+def _summary(lang: str, e: dict) -> list:
+    """[headword, reading, gloss] and, when it has others, its other meanings."""
+    s = [e["h"], _reading(lang, e), _gloss(e)]
+    more = _more(e)
+    return [*s, more] if more else s
 
 
 def _reading(lang: str, e: dict) -> str:
@@ -200,7 +220,7 @@ def export(out: Path, verbose: bool = True) -> dict:
             size += _dump(d / f"{i // ENTRY_SHARD}.json", [*entries[i:i + ENTRY_SHARD], stamp])
         for i in range(0, len(entries), SUM_SHARD):
             size += _dump(d / f"s{i // SUM_SHARD}.json",
-                          [*([e["h"], _reading(lang, e), _gloss(e)] for e in entries[i:i + SUM_SHARD]), stamp])
+                          [*(_summary(lang, e) for e in entries[i:i + SUM_SHARD]), stamp])
         # key -> heap of the PER_KEY best (score, id); entries come in
         # commonness order, so ties keep the commoner word
         keys: dict[str, list] = {}

@@ -82,6 +82,19 @@ def test_english_stem_js():
     assert s["cat"] == ""
 
 
+@pytest.mark.skipif(not shutil.which("node"), reason="needs node")
+def test_gloss_for_english_query_js():
+    url = (ROOT / "web" / "js" / "dict.js").as_uri()
+    s = ["수렴", "收斂", "collection", ["convergence", "astringency"]]
+    js = (f"import {{ glossFor }} from {json.dumps(url)};"
+          f"const s = {json.dumps(s, ensure_ascii=False)};"
+          "console.log(JSON.stringify([glossFor('convergent', s), glossFor('astringency', s),"
+          " glossFor('collection', s), glossFor('수렴', s), glossFor('cat', ['고양이', '', 'cat'])]));")
+    out = subprocess.run(["node", "--input-type=module", "-e", js], capture_output=True,
+                         text=True, encoding="utf-8", check=True).stdout
+    assert json.loads(out) == ["convergence", "astringency", "collection", "collection", "cat"]
+
+
 @pytest.mark.parametrize("kana, rom", [
     ("たべる", "taberu"), ("きょう", "kyou"), ("がっこう", "gakkou"), ("しんぶん", "shinbun"),
     ("コーヒー", "koohii"), ("ちょっと", "chotto"), ("まっちゃ", "matcha"), ("き", "ki"),
