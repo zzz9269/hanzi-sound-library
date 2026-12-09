@@ -298,6 +298,15 @@ def _com(word, *parts, name="com", **kw):
     return {"word": word, "etymology_templates": [{"name": name, "args": a}]}
 
 
+def test_write_skips_entries_without_meaning(tmp_path, monkeypatch):
+    import gzip as gz
+    from hanzihub import dictionary
+    monkeypatch.setattr(dictionary, "OUT_DIR", tmp_path)
+    p = dictionary.write("zz", [{"h": "啤啤夫", "d": [{"src": "x", "s": [{"g": ""}]}]},
+                                {"h": "好", "d": [{"src": "x", "s": [{"g": "good"}]}]}])
+    assert [json.loads(l)["h"] for l in gz.open(p, "rt", encoding="utf-8")] == ["好"]
+
+
 def test_ko_chinese_loan():
     from hanzihub.ko_hanja import chinese_loan
     bor = lambda text, src="cmn", name="bor": {"etymology_text": text,

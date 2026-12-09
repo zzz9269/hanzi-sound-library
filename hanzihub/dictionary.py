@@ -252,12 +252,18 @@ def wikt_senses(d: dict, *, ex_filter=None) -> list[dict]:
     return out
 
 
+_IS_HAN = re.compile("[㐀-鿿豈-﫿\U00020000-\U0003ffff]")
+
+
 def write(lang: str, entries) -> Path:
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     p = OUT_DIR / f"{lang}.jsonl.gz"
     n = 0
     with gzip.open(p, "wt", encoding="utf-8", compresslevel=9) as f:
         for e in entries:
+            # an entry with no meaning at all (啤啤夫) would show "No definitions"
+            if not any(s.get("g") for b in e.get("d") or [] for s in b.get("s") or []):
+                continue
             f.write(json.dumps(e, ensure_ascii=False, separators=(",", ":")) + "\n")
             n += 1
     print(f"[dict] {lang}: {n:,} entries → {p} ({p.stat().st_size / 1e6:.1f} MB)")
@@ -343,8 +349,11 @@ def build_zh(src: Path):
         if e is None:
             e = E[trad] = {"h": trad}
         # a simplified form has one character per character (Wiktionary's forms
-        # sometimes hold a decomposition, 你好 → 亻尔女子)
+        # sometimes hold a decomposition, 你好 → 亻尔女子), and a character
+        # wherever the traditional has one: not slang spellings (政府 → ZF,
+        # 就是 → 94, 爺 → 👴)
         if simp and simp != trad and len(simp) == len(trad) \
+                and all(_IS_HAN.match(s) for t, s in zip(trad, simp) if _IS_HAN.match(t)) \
                 and not any(a[0] == simp for a in e.get("a", [])):
             e.setdefault("a", []).append([simp, "simplified"])
         return e
@@ -586,7 +595,8 @@ def build_ja(src: Path):
             e = {"h": head, "r": {"kana": [r[0] for r in good_r][:4],
                                   "rom": [kana_romaji(good_r[0][0])]},
                  "d": [{"src": "JMdict", "s": senses}]}
-            alts = [[k[0], "kanji"] for k in good_k if k[0] != head] + \
+            # a written form without kanji (１つ, ７) isn't "kanji"
+            alts = [[k[0], "kanji" if _IS_HAN.search(k[0]) else "other form"] for k in good_k if k[0] != head] + \
                    [[r[0], "kana"] for r in good_r if r[0] != head and r[0] not in e["r"]["kana"][:1]]
             if alts:
                 e["a"] = alts[:6]
