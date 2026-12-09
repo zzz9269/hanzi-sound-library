@@ -216,6 +216,38 @@ def from_etymology(word: str, templates: list[dict]) -> str | None:
     return merge(word, placed)
 
 
+# a word borrowed from a Chinese variety's own pronunciation, as the start of
+# its etymology says: 찌창 "From Mandarin 機場／机场 (jīchǎng)"
+_LOAN_TEXT = re.compile(r"^(?:From |Borrowed from |Borrowing from |Phonetic borrowing of )?(?:dialectal )?"
+                        rf"(Mandarin|Cantonese|Hokkien|Chinese) \^?([{_HAN}]+(?:[，,] ?[{_HAN}]+)*)(.*)", re.S)
+
+
+def chinese_loan(word: str, d: dict) -> list[str] | None:
+    """[characters, label] for a word Wiktionary says was borrowed from a
+    Chinese variety: 찌창 → [機場, "from Mandarin"], 딤섬 → [點心, "from
+    Cantonese"]. These are where the word comes from, not hanja: 機場 read
+    the Korean way is 기장. One read the Sino-Korean way after all (영성모
+    from Chinese 零聲母) is labelled "hanja". Only when the etymology starts
+    by saying so and tags it a borrowing: not a calque (세모꼴, after 三角形),
+    a guess ("Likely from Chinese 滷麵"), or a word that came through
+    Japanese or English (라면, 타이페이)."""
+    m = _LOAN_TEXT.match((d.get("etymology_text") or "").strip())
+    if not m:
+        return None
+    lang, han, rest = m.groups()
+    if " + " in rest.split(". ")[0]:          # 우어: 吳 + -어(語), only part of the word
+        return None
+    han = re.sub(r"[，,] ?", " ", han)       # 虎死留皮，人死留名 → 虎死留皮 人死留名
+    if not any(t.get("name") in ("bor", "bor+", "lbor", "der", "der+")
+               and (t.get("args") or {}).get("2") in ("cmn", "yue", "nan", "nan-hbl", "zh")
+               for t in d.get("etymology_templates") or []):
+        return None
+    syl, chars = _SYL.findall(word), IS_HAN.findall(han)
+    if len(syl) == len(chars) and all(fits(c, s) for c, s in zip(chars, syl)):
+        return [han, "hanja"]
+    return [han, f"from {lang}"]
+
+
 def compatible(a: str, b: str) -> bool:
     """Two spellings of one word: wherever both use hanja they agree, and they
     share at least one (女동생 and 女同生, but not 時間 and 時艱)."""

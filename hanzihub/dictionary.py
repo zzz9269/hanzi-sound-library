@@ -1044,6 +1044,13 @@ def build_wikt(lang: str, src: Path):
                 block["a"] = [[f, label]]
                 if not any(a[0] == f for a in e.get("a", [])):
                     e.setdefault("a", []).append([f, label])
+        if lang == "ko" and not block.get("a"):
+            # borrowed from a Chinese variety: 찌창 ← Mandarin 機場 (jīchǎng)
+            loan = ko_hanja.chinese_loan(w, d)
+            if loan:
+                block["a"] = [loan]
+                if not any(a[0] == loan[0] for a in e.get("a", [])):
+                    e.setdefault("a", []).append(loan)
         if lang == "vi" and re.match(r"[㐀-鿿\U00020000-\U0003ffff]", w):
             # a character's own entry (𤌄): its quốc ngữ readings, Nôm (chả)
             # and Sino-Vietnamese (chử), so it isn't shown without Vietnamese

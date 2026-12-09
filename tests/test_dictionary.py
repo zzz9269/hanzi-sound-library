@@ -298,6 +298,22 @@ def _com(word, *parts, name="com", **kw):
     return {"word": word, "etymology_templates": [{"name": name, "args": a}]}
 
 
+def test_ko_chinese_loan():
+    from hanzihub.ko_hanja import chinese_loan
+    bor = lambda text, src="cmn", name="bor": {"etymology_text": text,
+                                               "etymology_templates": [{"name": name, "args": {"1": "ko", "2": src}}]}
+    assert chinese_loan("찌창", bor("From Mandarin 機場／机场 (jīchǎng).")) == ["機場", "from Mandarin"]
+    assert chinese_loan("딤섬", bor("Borrowed from Cantonese 點心／点心 (dim2 sam1).", "yue")) == ["點心", "from Cantonese"]
+    assert chinese_loan("영성모", bor("From Chinese 零聲母 (língshēngmǔ).", "zh")) == ["零聲母", "hanja"]  # read the Korean way
+    assert chinese_loan("호사유피 인사유명", bor("Borrowed from Chinese 虎死留皮，人死留名 (hǔ sǐ).", "zh")) == \
+        ["虎死留皮 人死留名", "hanja"]
+    assert chinese_loan("우어", bor("From Chinese 吳／吴 (Wú) + -어(語) (-eo).", "zh")) is None       # only part
+    assert chinese_loan("세모꼴", bor("Calque of Chinese 三角形.", "zh", "calque")) is None
+    assert chinese_loan("울면", bor("Likely from Chinese 滷麵 (lǔmiàn)", "zh")) is None             # a guess
+    assert chinese_loan("라면", bor("Derived from Japanese ラーメン, from Mandarin 拉麵.", "cmn", "der")) is None
+    assert chinese_loan("찌창", {"etymology_text": "From Mandarin 機場."}) is None                # not tagged
+
+
 def test_vi_compound_parts():
     from hanzihub import vi_han
     P = vi_han.compound_parts
