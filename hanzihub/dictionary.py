@@ -897,6 +897,71 @@ def compound_parts(E: dict[str, dict], R: dict[str, set[str]]) -> int:
     return n
 
 
+PARTS_LABEL = "from its parts"
+
+
+def spell_from_parts(E: dict[str, dict]) -> int:
+    """A word no source spells, written with its parts' characters, labelled
+    PARTS_LABEL: cảng hàng không → 港航空 (cảng 港 + hàng không 航空), sân bay
+    quốc tế → 𡓏拜國際 (sân bay is itself sân + bay). Each part gives its first
+    form. Only when every syllable is covered; a part with no characters of
+    its own counts only through its own parts. The parts row of a part spelled
+    this way shows it too. Returns how many words got one."""
+    from . import vi_han
+
+    def entry_of(p):
+        for k in dict.fromkeys((p, p.lower(), p.capitalize(), p.strip("-"))):
+            if k in E:
+                return E[k]
+        return None
+
+    def compose(pt, depth):
+        out = ""
+        for p, _, chars in pt:
+            f = chars[0] if chars else None
+            if f is None and depth < 3 and len(vi_han.syllables(p)) > 1:
+                pe = entry_of(p)
+                pts = {json.dumps(b.get("pt"), ensure_ascii=False) for b in (pe or {}).get("d", [])
+                       if b.get("p") != "romanization"}
+                if len(pts) == 1 and pts != {"null"}:
+                    f = compose(json.loads(pts.pop()), depth + 1)
+            if not f or len(f) != len(vi_han.syllables(p)):
+                return None
+            out += f
+        return out
+
+    made: dict[int, str] = {}
+    for e in E.values():
+        if e.get("a"):
+            continue
+        for b in e["d"]:
+            if b.get("pt"):
+                s = compose(b["pt"], 0)
+                if s and len(s) == len(vi_han.syllables(e["h"])):
+                    made[id(b)] = s
+    n = 0
+    for e in E.values():
+        if e.get("a"):
+            continue
+        forms = []
+        for b in e["d"]:
+            if id(b) in made:
+                b["a"] = [[made[id(b)], PARTS_LABEL]]
+                forms.append(made[id(b)])
+        if forms:
+            e["a"] = [[f, PARTS_LABEL] for f in dict.fromkeys(forms)][:3]
+            n += 1
+    # a part spelled this way: its parts row shows it (sân bay 𡓏拜)
+    for e in E.values():
+        for b in e["d"]:
+            for p in b.get("pt") or []:
+                pe = entry_of(p[0])
+                if not p[2] and pe and len(vi_han.syllables(p[0])) > 1 and \
+                        [a[1] for a in pe.get("a") or []] == [PARTS_LABEL]:
+                    p[2] = [pe["a"][0][0]]
+    return n
+
+
 def build_wikt(lang: str, src: Path):
     """Korean and Vietnamese, from English Wiktionary. Hanja (ko) and chữ Hán /
     chữ Nôm (vi) come from the entry's own forms; romanisation (ko, Revised
@@ -1052,12 +1117,14 @@ def build_wikt(lang: str, src: Path):
             e["a"] = [[h, vi_han.NNV_LABEL]]
             m += 1
         k = compound_parts(E, vA)
+        sp = spell_from_parts(E)
         for e in E.values():
             for b in e["d"]:
                 b.pop("_e", None)
                 b.pop("_loan", None)
         print(f"[dict] vi: {sum(1 for e in E.values() if e.get('a')):,} words with chữ Hán/Nôm "
-              f"({n:,} from Chinese entries, {m:,} from Nôm Na Việt); {k:,} with their parts")
+              f"({n:,} from Chinese entries, {m:,} from Nôm Na Việt, {sp:,} from their parts); "
+              f"{k:,} with their parts")
     print(f"[dict] {lang}: {len(E):,} Wiktionary words")
     if lang == "ko":
         krdict_merge(E, src)

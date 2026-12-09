@@ -1495,6 +1495,16 @@ function partsHTML(pt) {
   }).join(`<span class="dplus" aria-hidden="true">+</span>`)}</div>`;
 }
 
+// a word no source spells: say where the characters shown come from
+const PARTS_LABEL = "from its parts";
+function partsNote(e, pt) {
+  const a = e.a || [];
+  if (a.some((x) => x[1] !== PARTS_LABEL)) return "";
+  const say = a.length ? "No source spells the whole word. The characters above are its parts', put together."
+    : pt.some((p) => p[2]?.length) ? "The whole word has no characters on record. These are its parts' own." : "";
+  return say ? `<p class="dparts-note">${say}</p>` : "";
+}
+
 function blockHTML(b, lang, ownForms = false, ownParts = false) {
   const forms = (ownForms && b.a ? `<div class="dalts">${altHTML(b.a)}</div>` : "") +
     (ownParts && b.pt ? partsHTML(b.pt) : "");
@@ -1574,7 +1584,7 @@ async function wordView(ref) {
     </div>
     ${readings ? `<div class="card dreads">${readings}</div>` : ""}
     ${partsOnce ? `<section class="section"><div class="section-head"><h2>Parts</h2><span class="muted" style="font-size:12.5px">Wiktionary etymology</span></div>
-      ${partsHTML(partsOnce)}${e.a?.length || !partsOnce.some((p) => p[2]?.length) ? "" : `<p class="dparts-note">The whole word has no characters on record. These are its parts' own.</p>`}</section>` : ""}
+      ${partsHTML(partsOnce)}${partsNote(e, partsOnce)}</section>` : ""}
     <section class="section"><div class="section-head"><h2>Meanings</h2></div>
       <div class="card pad">${blocks.map((b) => blockHTML(b, lang, perBlock, partsPerBlock)).join("") || `<p class="muted">No definitions.</p>`}</div></section>
     ${e.id?.length ? `<section class="section"><div class="section-head"><h2>Idioms & proverbs</h2><span class="muted" style="font-size:12.5px">KRDict</span></div>

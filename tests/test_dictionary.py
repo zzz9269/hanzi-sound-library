@@ -355,6 +355,26 @@ def test_vi_parts_resolved_and_linked():
     assert [p[3] for p in entries[1]["d"][0]["pt"]] == ["vi5", "vi3"]           # 𠖤: by the gloss
 
 
+def test_vi_spell_from_parts():
+    from hanzihub.dictionary import PARTS_LABEL, spell_from_parts
+    blk = lambda pt, a=None: {"s": [{"g": "x"}], "pt": pt, **({"a": [[a, "Hán Nôm"]]} if a else {})}
+    E = {"cảng hàng không": {"h": "cảng hàng không", "d": [blk([["cảng", "port", ["港"]],
+                                                                ["hàng không", "aviation", ["航空"]]])]},
+         "sân bay": {"h": "sân bay", "d": [blk([["sân", "yard", ["𡓏", "𡑝"]], ["bay", "to fly", ["拜"]]])]},
+         "sân bay quốc tế": {"h": "sân bay quốc tế", "d": [blk([["sân bay", "airport", []],
+                                                                ["quốc tế", "international", ["國際"]]])]},
+         "âm tắc": {"h": "âm tắc", "d": [blk([["âm", "sound", ["音"]], ["tắc", "to stop", []]])]},
+         "máy bay": {"h": "máy bay", "a": [["𣛠𠖤", "Nôm"]],
+                     "d": [blk([["máy", "", ["𣛠"]], ["bay", "", ["𠖤"]]], "𣛠𠖤")]}}
+    assert spell_from_parts(E) == 3
+    assert E["cảng hàng không"]["a"] == [["港航空", PARTS_LABEL]]
+    assert E["sân bay"]["a"] == [["𡓏拜", PARTS_LABEL]]                  # first form of each part
+    assert E["sân bay quốc tế"]["a"] == [["𡓏拜國際", PARTS_LABEL]]       # sân bay through its parts
+    assert E["sân bay quốc tế"]["d"][0]["pt"][0][2] == ["𡓏拜"]           # and its parts row says so
+    assert "a" not in E["âm tắc"]                                        # tắc: none, so no spelling
+    assert E["máy bay"]["a"] == [["𣛠𠖤", "Nôm"]]                         # its own, untouched
+
+
 def test_nnv_telex_and_check():
     from hanzihub import vi_han
     assert vi_han.telex_syllable("hoom") == "hôm"
