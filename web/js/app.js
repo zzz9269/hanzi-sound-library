@@ -400,7 +400,7 @@ function histRows(e) {
   const fq = g("Fanqie");
   if (fq.length) {
     const notes = n("Fanqie");
-    const how = notes.map((x) => `<div class="note"><b class="han">${esc(x.u)}</b> gives the initial <code>${esc(x.i)}-</code> + <b class="han">${esc(x.l)}</b> gives the final <code>-${esc(x.f)}</code> and the ${esc(x.tone)} tone → <code>${esc(x.c)}</code>${x.ok ? ' <span class="ok">= its Middle Chinese ✓</span>' : ""}</div>`).join("");
+    const how = notes.map((x) => `<div class="note"><b class="han">${esc(x.u)}</b> gives the initial <code>${esc(x.i)}-</code> + <b class="han">${esc(x.l)}</b> gives the final <code>-${esc(x.f)}</code> and the ${esc(x.tone)} tone → <code>${esc(x.c)}</code>${x.ok ? ' <span class="ok">= its Middle Chinese ✓</span>' + (x.why ? ` <span class="off">(${esc(x.why)})</span>` : "") : x.t ? ` <span class="off">; its Middle Chinese is <code>${esc(x.t)}</code></span>` : ""}</div>`).join("");
     out.push(simpleRow("Fanqie", "反切", "how the Guangyun spells it",
       `<div class="readings">${fq.map((r) => `<span class="han" style="font-size:19px">${esc(r.t)}</span>`).join('<span class="muted">·</span>')}</div>${how}`));
   }

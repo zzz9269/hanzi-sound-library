@@ -573,6 +573,69 @@ def _alts(val):
     return [a.strip() for a in _ALT_SPLIT.split((val or "").strip()) if a.strip()]
 
 
+# The Middle Chinese rows, lined up on the Guangyun (mc_align): set in build()
+MC_SLOTS: dict | None = None
+MC_COLS = ("Middle Chinese", "Middle Chinese (Baxter)", "Middle Chinese (position)", "Fanqie")
+MAX_FANQIE_LINES = 8
+
+
+def _mc_alts(col, mca, val):
+    """A Middle Chinese row in Guangyun order, then what fits no entry."""
+    slots = mca["slots"]
+    if col == "Middle Chinese":
+        first = [s["bax"] for s in slots if s["bax"]] + mca["bax_left"]
+    elif col == "Middle Chinese (Baxter)":
+        first = [s["ipa"] for s in slots if s["ipa"]] + mca["ipa_left"]
+    elif col == "Middle Chinese (position)":
+        first = [s["pos"] for s in slots] + _alts(val)
+    else:
+        # Unihan's copy may use a variant (樂 五敎 for 五教): one heading each
+        own = [p for s in slots for p in ak.parse_fanqie_pairs(s["fq"])]
+        folded = {ak.t2s_text(p) for p in own}
+        first = own + [p for p in ak.parse_fanqie_pairs(val)
+                       if p in own or ak.t2s_text(p) not in folded]
+    return list(dict.fromkeys(first))
+
+
+def _fanqie_line(pair, pos, targets, data):
+    """How fanqie ``pair`` spells the reading at Guangyun position ``pos``
+    (or, with no position, one of ``targets``)."""
+    from . import mc_align
+    if pos:
+        up, lo = _speller(pair[0], pos, True, data), _speller(pair[1], pos, False, data)
+    else:
+        up = mc_align.agreed(_alts(data.get(pair[0], {}).get("Middle Chinese", "")), True)
+        lo = mc_align.agreed(_alts(data.get(pair[1], {}).get("Middle Chinese", "")), False)
+    info = ak.fanqie_explain(pair, up, lo, "|".join(targets))
+    if not info:
+        return None
+    line = {"u": info["upper"], "l": info["lower"], "i": info["initial"], "f": info["final"],
+            "tone": info["tone"], "c": info["composed"], "ok": 1 if info["matches"] else 0}
+    if not info["matches"]:
+        initial = "" if info["initial"] == "∅" else info["initial"]
+        mark = {"上 rising": "X", "去 departing": "H"}.get(info["tone"], "")
+        for t in targets:
+            why = mc_align.respell(initial, info["final"], mark, t, pair[0], pair[1], up, lo)
+            if why:
+                line.update(c=t, ok=1, why=why)
+                break
+        else:
+            if not pos:
+                return None      # can't tell which reading it spells
+            if targets:
+                line["t"] = targets[0]
+    return line
+
+
+def _speller(c, pos, upper, data):
+    """The reading of fanqie speller ``c`` that spells position ``pos``."""
+    from . import mc_align
+    sl = (MC_SLOTS or {}).get(c)
+    if sl:
+        return mc_align.speller_reading(sl["slots"], sl["bax_left"], pos, upper)
+    return mc_align.speller_reading([], _alts(data.get(c, {}).get("Middle Chinese", "")), pos, upper)
+
+
 MAX_ROMS = 6
 CHANGED_TONE = re.compile(r"[a-z]+\d-\d")   # Jyutping 變音: jip6-2
 
@@ -659,11 +722,14 @@ def build_entry(ch, bucket, zh, meta, rank, data, colidx, prov_conf, uh=None):
             ipa[colidx[col]] = ipas
         # (no tone-sandhi hints: the app reads Min syllable by syllable in
         # citation tones; positional sandhi was not reliable enough to show)
+    mca = (MC_SLOTS or {}).get(ch)
     for col in HIST + SINO + ["Definition"]:
-        if col == "Definition" or not bucket.get(col):
+        if col == "Definition" or not (bucket.get(col) or (mca and col in MC_COLS)):
             continue
-        val = bucket[col]
-        if col in TOKEN_SPLIT_COLS:
+        val = bucket.get(col, "")
+        if mca and col in MC_COLS:
+            alts = _mc_alts(col, mca, val)
+        elif col in TOKEN_SPLIT_COLS:
             alts = ak.split_opts(val)
         elif col in ("Middle Chinese (position)", "Fanqie"):
             alts = _alts(val) if col != "Fanqie" else ak.split_opts(val)
@@ -687,26 +753,37 @@ def build_entry(ch, bucket, zh, meta, rank, data, colidx, prov_conf, uh=None):
         if out:
             v[colidx[col]] = out
         if col == "Fanqie":
+            # one line per Guangyun entry, each read against its own position:
+            # 下浪 spells hangH with 浪's departing reading (langH), not its
+            # level one (lang, 滄浪)
             lines = []
-            target_mc = bucket.get("Middle Chinese", "")
-            for pair in ak.parse_fanqie_pairs(val)[:3]:
-                info = ak.fanqie_explain(pair, data.get(pair[0], {}).get("Middle Chinese", ""),
-                                         data.get(pair[1], {}).get("Middle Chinese", ""),
-                                         target_mc)
-                if info:
-                    lines.append({"u": info["upper"], "l": info["lower"],
-                                  "i": info["initial"], "f": info["final"],
-                                  "tone": info["tone"], "c": info["composed"],
-                                  "ok": 1 if info["matches"] else 0})
+            if mca:
+                todo = [(pp[0], s["pos"], [(s["bax"] or "").removesuffix("[ML]").strip()])
+                        for s in mca["slots"] for pp in [ak.parse_fanqie_pairs(s["fq"])] if pp]
+            else:
+                # no Guangyun entry (a Unihan fanqie): only where each speller's
+                # readings agree on what it lends
+                own = [a.removesuffix("[ML]").strip() for a in _alts(bucket.get("Middle Chinese", ""))]
+                todo = [(pair, "", own) for pair in ak.parse_fanqie_pairs(val)]
+            for pair, pos, targets in todo[:MAX_FANQIE_LINES]:
+                line = _fanqie_line(pair, pos, [t for t in targets if t], data)
+                if line:
+                    lines.append(line)
             if lines:
                 notes[colidx[col]] = lines
         if col == "Middle Chinese (position)":
-            codes = _alts(val)
-            mc_ipas = _alts(bucket.get("Middle Chinese (Baxter)", ""))
+            if mca:
+                codes = [s["pos"] for s in mca["slots"]]
+                mc_ipas = [(s["ipa"] or "").removesuffix("[ML]").strip() for s in mca["slots"]]
+                codes += [c for c in _alts(val) if c not in codes]
+                mc_ipas += [""] * (len(codes) - len(mc_ipas))
+            else:
+                codes = _alts(val)
+                ipas_ = _alts(bucket.get("Middle Chinese (Baxter)", ""))
+                mc_ipas = (ipas_ if len(ipas_) == len(codes)
+                           else ipas_[:1] * len(codes) if len(ipas_) == 1 else [""] * len(codes))
             lines = []
-            for i, code in enumerate(codes):
-                mc_ipa = (mc_ipas[i] if len(mc_ipas) == len(codes)
-                          else mc_ipas[0] if len(mc_ipas) == 1 else "")
+            for code, mc_ipa in zip(codes, mc_ipas):
                 parts = ak.mc_position_breakdown(code, mc_ipa)
                 if parts:
                     lines.append({"code": code, "syl": ak.mc_readable_syllable(code, mc_ipa),
@@ -916,6 +993,26 @@ def build(out: Path = OUT, verbose=True):
             prov_rows[r.char].append([r.column, r.reading, r.source, conf])
             if r.column == "Proto-Min" and r.source == "recon" and conf is not None:
                 prov_conf[r.char] = conf
+
+    # Middle Chinese rows on one Guangyun backbone (mc_align)
+    from . import mc_align
+    global MC_SLOTS
+    gy, pos_bax = mc_align.load_guangyun(), mc_align.load_position_spelling()
+    mc_ipa = {c: _alts(b["Middle Chinese (Baxter)"]) for c, b in data.items()
+              if b.get("Middle Chinese (Baxter)")}
+    pos_ipa = mc_align.learn_ipa(gy, mc_ipa)
+    MC_SLOTS = {c: mc_align.line_up(ents, _alts(data.get(c, {}).get("Middle Chinese", "")),
+                                    mc_ipa.get(c, []), pos_bax, pos_ipa)
+                for c, ents in gy.items()}
+    n_fill = 0
+    for c, lu in MC_SLOTS.items():
+        for s in lu["slots"]:
+            if s["filled"] and c in data:
+                prov_rows[c].append(["Middle Chinese", s["bax"], "mcpdict", 1.0])
+                n_fill += 1
+    if verbose:
+        print(f"[web] Middle Chinese: {len(MC_SLOTS):,} chars lined up on the Guangyun; "
+              f"{n_fill:,} spellings filled from their position")
 
     dial_cols = sorted([c for c in cols if c.startswith("dial:")],
                        key=lambda c: (c.split(":")[1].split("-")[0], c))
