@@ -293,6 +293,68 @@ def test_vi_attested_readings(tmp_path):
     assert not vi_han.fits("mạng", "命", R)
 
 
+def _com(word, *parts, name="com", **kw):
+    a = {"1": "vi", **{str(i + 2): p for i, p in enumerate(parts)}, **kw}
+    return {"word": word, "etymology_templates": [{"name": name, "args": a}]}
+
+
+def test_vi_compound_parts():
+    from hanzihub import vi_han
+    P = vi_han.compound_parts
+    assert P(_com("sân bay", "sân", "bay", t1="yard, field", t2="to fly")) == \
+        [("sân", "yard, field", ""), ("bay", "to fly", "")]
+    # Wiktionary's markup inside the part: quốc tế (<span …>國際</span>, “international”)
+    assert P(_com("sân bay quốc tế", "sân bay (“airport”)",
+                  'quốc tế (<span class="Hani" lang="vi">國際</span>, “international”)')) == \
+        [("sân bay", "airport", ""), ("quốc tế", "international", "國際")]
+    assert P(_com("giá chợ", "giá", "chợ", t1="價, price")) == [("giá", "price", "價"), ("chợ", "", "")]
+    assert P(_com("ống chân", "ống", "chân", "")) == [("ống", "", ""), ("chân", "", "")]   # empty arg
+    assert P(_com("quốc xã hoá", "Quốc xã", "-hoá", name="af"))[1][0] == "-hoá"
+    assert P(_com("ban trưa", "ban#Etymology_1_9", "trưa"))[0][0] == "ban"
+    assert P(_com("mã độc", "mã nguồn", "độc hại")) == []        # clipped from these: not its syllables
+    assert P(_com("trọc lốc", "trọc")) == []                     # one part only
+
+
+def test_vi_part_spelling():
+    from hanzihub import vi_han
+    blk = lambda a, *gs: {"a": [[f, "Hán Nôm"] for f in a], "s": [{"g": g} for g in gs]}
+    am = [blk(["音"], "sound"), blk(["陰"], "yin"), blk(["陰"], "minus; negative")]
+    assert vi_han.part_spelling(am, "sound") == ["音"]
+    assert vi_han.part_spelling(am, "") is None                 # can't tell which
+    assert vi_han.part_spelling(am, "to stop") is None
+    bao = [blk(["包"], "bag; sack"), blk(["包"], "how; how much")]
+    assert vi_han.part_spelling(bao, "") == ["包"]               # every meaning agrees
+    assert vi_han.part_spelling([blk([], "to stop")], "") == []
+    assert vi_han.part_spelling([blk(["碼"], "code (short symbol)"), blk(["𦄀"], "joss paper")], "code") == ["碼"]
+    assert vi_han.slice_parts("luật quốc tế", "律國際", ["luật", "quốc tế"]) == ["律", "國際"]
+    assert vi_han.slice_parts("máy bay", "𣛠", ["máy", "bay"]) is None
+
+
+def test_vi_parts_resolved_and_linked():
+    from hanzihub import vi_han
+    from hanzihub.dictionary import compound_parts
+    from hanzihub.dict_web import link_parts
+    k = vi_han.syl_key
+    blk = lambda a, g, **x: {"src": "Wiktionary", "s": [{"g": g}], **({"a": [[a, "Hán Nôm"]]} if a else {}), **x}
+    E = {"sân bay": {"h": "sân bay", "d": [blk(None, "airport", _pt=[("sân", "yard", ""), ("bay", "to fly", "")])]},
+         "máy bay": {"h": "máy bay", "a": [["𣛠𠖤", "Nôm"]],
+                     "d": [blk("𣛠𠖤", "airplane", _pt=[("máy", "machine", ""), ("bay", "to fly", "")])]},
+         "sân": {"h": "sân", "d": [blk("𡓏", "yard")]},
+         "bay": {"h": "bay", "d": [blk("拜", "to fly"), blk("𨭍", "trowel")]}}
+    assert compound_parts(E, {"拜": {k("bay")}}) == 2
+    assert E["sân bay"]["d"][0]["pt"] == [["sân", "yard", ["𡓏"]], ["bay", "to fly", ["拜"]]]
+    assert E["máy bay"]["d"][0]["pt"] == [["máy", "machine", ["𣛠"]], ["bay", "to fly", ["𠖤"]]]   # its own
+    assert "_pt" not in E["sân bay"]["d"][0]
+    # the web splits bay into its homographs: each part links to the one meant
+    entries = [E["sân bay"], E["máy bay"], E["sân"],
+               {"h": "bay", "a": [["拜", "Hán Nôm"]], "d": [blk("拜", "to fly")]},
+               {"h": "bay", "a": [["𨭍", "Hán Nôm"]], "d": [blk("𨭍", "trowel")]},
+               {"h": "máy", "d": [blk(None, "machine")]}]
+    link_parts(entries, "vi")
+    assert [p[3] for p in entries[0]["d"][0]["pt"]] == ["vi2", "vi3"]           # bay 拜 "to fly"
+    assert [p[3] for p in entries[1]["d"][0]["pt"]] == ["vi5", "vi3"]           # 𠖤: by the gloss
+
+
 def test_nnv_telex_and_check():
     from hanzihub import vi_han
     assert vi_han.telex_syllable("hoom") == "hôm"

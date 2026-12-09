@@ -853,6 +853,50 @@ _VI_HAN_SOURCES = {"zh", "ltc", "och", "lzh", "cmn", "yue", "nan", "hak", "wuu",
 NNV_FILE = DEFAULT_SRC / "rime-nom-viet" / "nom_viet.dict.yaml"
 
 
+def compound_parts(E: dict[str, dict], R: dict[str, set[str]]) -> int:
+    """Each Vietnamese compound's parts, as its etymology names them (block
+    "_pt" → "pt": [part, gloss, characters]): cảng hàng không → cảng 港 "port"
+    + hàng không 航空 "aviation". The characters are the word's own spelling
+    cut at the parts when it has one (luật quốc tế 律國際 → 律 + 國際), else
+    the ones its etymology names for the part, else the part's own entry's
+    (vi_han.part_spelling: none when the part has several meanings spelled
+    differently and the gloss doesn't pick one). The parts say nothing about
+    how the whole word is written: sân bay is sân + bay, with no spelling of
+    its own. Returns how many words got parts."""
+    from . import vi_han
+
+    def entry_of(p):
+        for k in dict.fromkeys((p, p.lower(), p.capitalize(), p.strip("-"))):
+            if k in E:
+                return E[k]
+        return None
+
+    n = 0
+    for e in E.values():
+        got = False
+        for b in e["d"]:
+            pt = b.pop("_pt", None)
+            if not pt:
+                continue
+            names = [p for p, _, _ in pt]
+            cuts = [c for c in (vi_han.slice_parts(e["h"], f, names) for f, _ in b.get("a") or []) if c]
+            out = []
+            for i, (p, g, h) in enumerate(pt):
+                if cuts:
+                    chars = list(dict.fromkeys(c[i] for c in cuts))
+                elif h and vi_han.fits(p, h, R, own=True):
+                    chars = [h]
+                else:
+                    pe = entry_of(p)
+                    chars = vi_han.part_spelling([x for x in pe["d"] if x.get("p") != "romanization"], g) \
+                        if pe else None
+                out.append([p, g, (chars or [])[:3]])
+            b["pt"] = out
+            got = True
+        n += got
+    return n
+
+
 def build_wikt(lang: str, src: Path):
     """Korean and Vietnamese, from English Wiktionary. Hanja (ko) and chữ Hán /
     chữ Nôm (vi) come from the entry's own forms; romanisation (ko, Revised
@@ -965,6 +1009,8 @@ def build_wikt(lang: str, src: Path):
                     block.setdefault("a", []).insert(i, [h, "Hán tự"])
                 if not any(a[0] == h for a in e.get("a", [])):
                     e.setdefault("a", []).insert(i, [h, "Hán tự"])
+            if vi_han.compound_parts(d):
+                block["_pt"] = vi_han.compound_parts(d)
     if lang == "vi":
         # a Chinese entry's "Vietnamese: an toàn (安全)", for words whose own
         # entry doesn't say: only words of two syllables or more (one syllable
@@ -1005,12 +1051,13 @@ def build_wikt(lang: str, src: Path):
                 b["a"] = [[h, vi_han.NNV_LABEL]]
             e["a"] = [[h, vi_han.NNV_LABEL]]
             m += 1
+        k = compound_parts(E, vA)
         for e in E.values():
             for b in e["d"]:
                 b.pop("_e", None)
                 b.pop("_loan", None)
         print(f"[dict] vi: {sum(1 for e in E.values() if e.get('a')):,} words with chữ Hán/Nôm "
-              f"({n:,} from Chinese entries, {m:,} from Nôm Na Việt)")
+              f"({n:,} from Chinese entries, {m:,} from Nôm Na Việt); {k:,} with their parts")
     print(f"[dict] {lang}: {len(E):,} Wiktionary words")
     if lang == "ko":
         krdict_merge(E, src)

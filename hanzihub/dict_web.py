@@ -214,6 +214,37 @@ def split_homographs(e: dict, lang: str = "ko") -> list[dict]:
     return out
 
 
+def link_parts(entries: list[dict], lang: str) -> None:
+    """A compound's parts ("pt": [part, gloss, characters]) get the ref of
+    their own entry as a fourth item: the one spelled with those characters
+    when the part is split into homographs (bay 拜 "to fly", not bay 𨭍
+    "trowel"), else the one whose meaning is the gloss, else "" (several
+    could be meant: the app searches for it). No fourth item: no entry."""
+    from .vi_han import _senses
+    idx: dict[str, list[int]] = {}
+    for i, e in enumerate(entries):
+        idx.setdefault(e["h"], []).append(i)
+
+    def means(e, gloss):
+        want = _senses(gloss)
+        return bool(want) and any(want & _senses(s.get("g", "")) for b in e.get("d") or [] for s in b.get("s") or [])
+
+    for e in entries:
+        for b in e.get("d") or []:
+            for p in b.get("pt") or []:
+                w, g, chars = p[:3]
+                ids = next((idx[k] for k in dict.fromkeys((w, w.lower(), w.capitalize(), w.strip("-")))
+                            if k in idx), [])
+                if not ids:
+                    continue
+                if len(ids) > 1:
+                    pick = [i for i in ids if set(chars) & {f for f, _ in entries[i].get("a") or []}]
+                    if len(pick) != 1:
+                        pick = [i for i in ids if means(entries[i], g)]
+                    ids = pick if len(pick) == 1 else []
+                p[3:] = [f"{lang}{ids[0]}" if ids else ""]
+
+
 def export(out: Path, verbose: bool = True) -> dict:
     meta = {"langs": {}, "entryShard": ENTRY_SHARD, "sumShard": SUM_SHARD, "buckets": BUCKETS,
             "buckets1": BUCKETS1}
@@ -225,6 +256,8 @@ def export(out: Path, verbose: bool = True) -> dict:
         entries = [json.loads(l) for l in gzip.open(p, "rt", encoding="utf-8")]
         if lang in ("ko", "vi"):
             entries = [x for e in entries for x in split_homographs(e, lang)]
+        if lang == "vi":
+            link_parts(entries, lang)
         # every file of the language carries this build's stamp (an array's
         # last item, an index's "" key; dict.json has it as langs[lang].t), so
         # the app can tell a file from another build: ids are positions, and

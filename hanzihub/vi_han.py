@@ -202,6 +202,96 @@ def attested(R: dict[str, set[str]], kaikki_vi: Path) -> dict[str, set[str]]:
     return out
 
 
+# {{com|vi|sân|bay|t1=yard, field|t2=to fly}}: the parts a compound is made of
+_COMPOUND = ("com", "compound", "com+", "af", "affix")
+_TAG = re.compile(r"<[^>]+>")
+_HAN_RUN = re.compile("[㐀-鿿豈-﫿\U00020000-\U0003ffff]+")
+
+
+def _keys(text: str) -> list[str]:
+    return [syl_key(s) for s in syllables(text)]
+
+
+def compound_parts(d: dict) -> list[tuple[str, str, str]]:
+    """The parts a Vietnamese entry's etymology says the word is made of, when
+    they spell the word, each with the gloss given there and the characters
+    named there, if any: sân bay → sân "yard, field" + bay "to fly";
+    sân bay quốc tế → sân bay "airport" + quốc tế 國際 "international".
+    Nothing when the parts aren't the word's own syllables (mã độc names
+    mã nguồn + độc hại, the words it was clipped from)."""
+    w = d.get("word") or ""
+    for t in d.get("etymology_templates") or []:
+        if t.get("name") not in _COMPOUND:
+            continue
+        a = t.get("args") or {}
+        out = []
+        for i in range(2, 40):
+            raw = a.get(str(i))
+            if raw is None:
+                break
+            raw = _TAG.sub("", raw).split("#")[0].strip()
+            if not raw:
+                continue
+            gloss, han = a.get(f"t{i - 1}") or a.get(f"gloss{i - 1}") or "", ""
+            hm = _HAN_RUN.search(gloss)                    # t1=價, price
+            if hm:
+                han, gloss = hm.group(0), _HAN_RUN.sub("", gloss).strip(" ,;:")
+            m = re.match(r"^(.*?)\s*\((.*)\)$", raw)        # quốc tế (國際, “international”)
+            if m:
+                raw, inner = m.group(1).strip(), m.group(2)
+                hm = _HAN_RUN.search(inner)
+                han = han or (hm.group(0) if hm else "")
+                gm = re.search(r"“([^”]*)”", inner)
+                gloss = gloss or (gm.group(1) if gm else "")
+            out.append((raw, gloss.strip(), han))
+        if len(out) > 1 and _keys(" ".join(p for p, _, _ in out)) == _keys(w):
+            return out
+    return []
+
+
+def _senses(text: str) -> set[str]:
+    """"goods; product (merchandise)" → {"goods", "product"}"""
+    text = re.sub(r"\([^)]*\)", "", text.lower())
+    out = set()
+    for x in re.split(r"[,;:/]", text):
+        x = re.sub(r"^(a|an|the)\s+", "", x.strip(" .\"'“”"))
+        if len(x) > 2:
+            out.add(x)
+    return out
+
+
+def part_spelling(blocks: list[dict], gloss: str) -> list[str] | None:
+    """The characters of one part of a compound, from the part's own entry
+    (its meaning blocks, each with its spellings "a" and senses "s"): the
+    spelling all its meanings share, or else the one whose meaning is the
+    gloss the compound gives for it (âm "sound" → 音, not 陰 "yin"). [] when
+    the part has none, None when which one can't be told (bao is 包 in every
+    meaning, but nghỉ "to rest" and nghỉ "he" are spelled differently)."""
+    spell = lambda b: tuple(f for f, _ in b.get("a") or [])
+    sets = {spell(b) for b in blocks}
+    if len(sets) == 1:
+        return list(sets.pop())
+    want = _senses(gloss)
+    hits = {spell(b) for b in blocks
+            if want & set().union(*(_senses(s.get("g", "")) for s in b.get("s") or []))}
+    if len(hits) == 1:
+        return list(hits.pop())
+    return None
+
+
+def slice_parts(word: str, han: str, parts: list[str]) -> list[str] | None:
+    """A compound's own spelling, cut where its parts are: 律國際 for luật quốc
+    tế → 律, 國際. None unless it has one character per syllable."""
+    n = [len(syllables(p)) for p in parts]
+    if not _HAN.match(han) or len(han) != len(syllables(word)) or sum(n) != len(han):
+        return None
+    out, i = [], 0
+    for k in n:
+        out.append(han[i:i + k])
+        i += k
+    return out
+
+
 # a borrowing written with characters ({{bor|vi|ltc|消化}}, {{der|vi|ja|経済}}),
 # not a colloquial one read the Cantonese or Mandarin way (xá xíu 叉燒)
 _LOAN_SOURCES = {"zh", "ltc", "lzh", "och", "ja"}

@@ -1484,8 +1484,20 @@ function exampleHTML(x, lang) {
 
 const altHTML = (a) => (a || []).map(([f, l]) => `<span class="dalt"><span class="han">${esc(f)}</span><small>${esc(l)}</small></span>`).join("");
 
-function blockHTML(b, lang, ownForms = false) {
-  const forms = ownForms && b.a ? `<div class="dalts">${altHTML(b.a)}</div>` : "";
+// a compound's parts as its etymology names them: cảng 港 "port" + hàng không
+// 航空 "aviation". The fourth item is the part's own entry ("" = several could
+// be meant: search; none = no entry, so no link).
+function partsHTML(pt) {
+  return `<div class="dparts">${pt.map(([w, g, a, ref]) => {
+    const inner = `<span class="dpart-w"><b>${esc(w)}</b>${a?.length ? `<span class="han">${esc(a.join(" / "))}</span>` : ""}</span>${g ? `<small>${esc(g)}</small>` : ""}`;
+    return ref === undefined ? `<span class="dpart">${inner}</span>`
+      : `<a class="dpart" href="${ref ? `#/w/${ref}` : `#/dict/${enc(w)}`}">${inner}</a>`;
+  }).join(`<span class="dplus" aria-hidden="true">+</span>`)}</div>`;
+}
+
+function blockHTML(b, lang, ownForms = false, ownParts = false) {
+  const forms = (ownForms && b.a ? `<div class="dalts">${altHTML(b.a)}</div>` : "") +
+    (ownParts && b.pt ? partsHTML(b.pt) : "");
   let prevPos = "", kanaSaid = 0;          // "usually kana": once per block
   const senses = (b.s || []).map((s) => `<li>
       ${s.p && s.p !== prevPos ? `<span class="dpos">${esc(prevPos = s.p)}</span>` : ""}${(s.l || []).filter((l) => l !== "usually kana" || !(kanaSaid++)).map((l) => `<span class="dlab">${esc(l)}</span>`).join("")}
@@ -1522,6 +1534,10 @@ async function wordView(ref) {
   const perBlock = (lang === "ko" || lang === "vi") &&
     new Set(blocks.map((b) => JSON.stringify(b.a || []))).size > 1;
   const alts = perBlock ? "" : altHTML(e.a);
+  // parts: once for the word when every meaning has the same, else per meaning
+  const ptKeys = new Set(blocks.map((b) => JSON.stringify(b.pt || null)));
+  const partsOnce = ptKeys.size === 1 && blocks[0]?.pt ? blocks[0].pt : null;
+  const partsPerBlock = ptKeys.size > 1;
   let readings = "";
   if (lang === "zh") {
     // "nǐhǎo" and "nǐ hǎo" are one reading spaced two ways
@@ -1557,8 +1573,10 @@ async function wordView(ref) {
       <button class="btn" id="dcopy">${ICON.copy}<span>Copy</span></button>${pleco}
     </div>
     ${readings ? `<div class="card dreads">${readings}</div>` : ""}
+    ${partsOnce ? `<section class="section"><div class="section-head"><h2>Parts</h2><span class="muted" style="font-size:12.5px">Wiktionary etymology</span></div>
+      ${partsHTML(partsOnce)}${e.a?.length || !partsOnce.some((p) => p[2]?.length) ? "" : `<p class="dparts-note">The whole word has no characters on record. These are its parts' own.</p>`}</section>` : ""}
     <section class="section"><div class="section-head"><h2>Meanings</h2></div>
-      <div class="card pad">${blocks.map((b) => blockHTML(b, lang, perBlock)).join("") || `<p class="muted">No definitions.</p>`}</div></section>
+      <div class="card pad">${blocks.map((b) => blockHTML(b, lang, perBlock, partsPerBlock)).join("") || `<p class="muted">No definitions.</p>`}</div></section>
     ${e.id?.length ? `<section class="section"><div class="section-head"><h2>Idioms & proverbs</h2><span class="muted" style="font-size:12.5px">KRDict</span></div>
       <div class="card pad">${e.id.map((i) => `<div class="dx"><span class="dx-t han">${esc(i.w)}</span><div class="dx-e">${esc(i.g)}${i.n ? `<span class="dn">${esc(i.n)}</span>` : ""}</div></div>`).join("")}</div></section>` : ""}
     ${e.x?.length ? `<section class="section"><div class="section-head"><h2>Example sentences</h2><span class="muted" style="font-size:12.5px">Tatoeba</span></div>

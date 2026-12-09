@@ -670,6 +670,16 @@ label.setting { cursor: pointer; }
 .dalt { display: inline-flex; align-items: baseline; gap: 6px; padding: 4px 10px; border-radius: 10px; background: var(--surface-2); }
 .dalt .han { font-size: 20px; }
 .dalt small { font-size: 11px; color: var(--muted); }
+.dparts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0 4px; }
+.dpart { display: inline-flex; flex-direction: column; gap: 2px; padding: 8px 12px; border-radius: 12px;
+  background: var(--surface-2); text-decoration: none; color: var(--ink); max-width: 100%; }
+a.dpart:hover { background: var(--surface-3); }
+.dpart-w { display: inline-flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.dpart-w b { font-size: 17px; font-weight: 600; }
+.dpart-w .han { font-size: 20px; }
+.dpart small { font-size: 11.5px; color: var(--muted); }
+.dplus { color: var(--muted); font-size: 15px; }
+.dparts-note { font-size: 12.5px; color: var(--muted); margin: 6px 0 0; }
 .dreads { margin-top: 14px; }
 .drow { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-bottom: 1px solid var(--surface-3); }
 .drow:last-child { border-bottom: 0; }
