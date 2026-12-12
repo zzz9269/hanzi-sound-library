@@ -944,6 +944,75 @@ def word_readings_yue_nan(entries: dict, colidx: dict) -> dict[str, dict]:
     return out
 
 
+# Teochew word readings: the Peng'im Wiktionary gives each word, as kept in the
+# dictionary data (快樂 kuai³ lag⁸, 音樂 im¹ ghaoh⁸)
+DICT_ZH = paths.DATA_DIR / "dict" / "zh.jsonl.gz"
+_SUP_DIGIT = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹", "0123456789")
+
+
+def _teochew_disp(raw: str) -> str:
+    """A Peng'im syllable as the Teochew row shows it (lag8 → lag˦)."""
+    disp = ak.wikt_rom_to_chao(raw, ROM_SCHEME.get("Teochew"))
+    return ak.tones_to_chao(raw, "Teochew") if disp == raw else disp
+
+
+# Wiktionary often spells a word's syllables the Chaozhou-city way; Swatow
+# has -iang/-iag/-uang/-uag/-iao for Chaozhou -iêng/-iêg/-uêng/-uêg/-iou
+# (發展 huêg diêng = Swatow huag diang, 要 iou = iao).
+_CZ_TO_SWATOW = (("iêng", "iang"), ("iêg", "iag"), ("uêng", "uang"), ("uêg", "uag"), ("iou", "iao"))
+
+
+def _swatow(syl: str, own: list[str]) -> str:
+    """The character's own Swatow reading that Peng'im ``syl`` spells, as
+    displayed, or "" when it has none."""
+    for x in [syl] + [syl.replace(a, b) for a, b in _CZ_TO_SWATOW if a in syl]:
+        d = unicodedata.normalize("NFC", _teochew_disp(x)).lower()
+        if d in own:
+            return d
+    return ""
+
+
+def word_readings_teochew(entries: dict, colidx: dict) -> dict[str, dict]:
+    """Teochew (Swatow) readings in context, like ``xh`` for Hokkien:
+    ``{"xt": {first: {word: "kuai˨˩˧ lag˦"}}}``. A word's form is used only
+    when every syllable is one of its character's own Swatow readings, so the
+    word plays and respells like its characters; kept only where it differs
+    from their first readings (樂 is ghaoh8 "music" first, lag8 in 快樂)."""
+    if not DICT_ZH.exists():
+        return {"xt": {}}
+    ti = str(colidx["Teochew"])
+
+    def own(c):
+        e = entries.get(c) or entries.get(ak.s2t_text(c)) or {}
+        v = e.get("v", {})
+        return [unicodedata.normalize("NFC", r["t"]).lower() for r in (v.get(int(ti)) or v.get(ti) or [])]
+
+    out = defaultdict(dict)
+    with gzip.open(DICT_ZH, "rt", encoding="utf-8") as f:
+        for line in f:
+            if '"t":[' not in line:
+                continue
+            e = json.loads(line)
+            w, forms = e.get("h", ""), (e.get("r") or {}).get("t") or []
+            if not forms or not 2 <= len(w) <= 8 or not all(_HAN_CHAR.fullmatch(c) for c in w):
+                continue
+            owns = [own(c) for c in w]
+            for form in forms:
+                sy = [unicodedata.normalize("NFC", x) for x in form.translate(_SUP_DIGIT).split()]
+                if len(sy) != len(w) or not all(re.fullmatch(r"[a-zê]+[1-8]", x) for x in sy):
+                    continue
+                disp = [_swatow(x, o) for x, o in zip(sy, owns)]
+                if not all(disp):
+                    continue        # a reading the characters don't have
+                if disp != [o[0] for o in owns]:
+                    spellings = {w} | {a[0] for a in e.get("a", [])
+                                       if a[1] == "simplified" and len(a[0]) == len(w)}
+                    for sp in spellings:
+                        out[sp[0]][sp] = " ".join(disp)
+                break
+    return {"xt": out}
+
+
 # definitions that only point at another character ("(same as 嘛)")
 _XREF = re.compile(r"\W*(same as|variant of|ancient form of|old form of|non-classical form|"
                    r"simplified form of|abbreviated form of|interchangeable with|corrupted form)", re.I)
@@ -1091,14 +1160,14 @@ def build(out: Path = OUT, verbose=True):
             shards[key][c]["jt"] = t
     if verbose and jt:
         print(f"[web] {len(jt):,} kanji with Wiktionary reading types (jt)")
-    yn = word_readings_yue_nan(all_entries, colidx)
+    yn = {**word_readings_yue_nan(all_entries, colidx), **word_readings_teochew(all_entries, colidx)}
     for mk, by_first in yn.items():
         for first, words in by_first.items():
             key = f"{ord(first) >> 8:x}"
             shards[key].setdefault(first, {})[mk] = dict(sorted(words.items()))
         if verbose:
-            print(f"[web] {sum(len(w) for w in by_first.values()):,} word readings ({mk}: "
-                  f"{'Cantonese' if mk == 'xy' else 'Taiwanese Hokkien'}, in context)")
+            name = {"xy": "Cantonese", "xh": "Taiwanese Hokkien", "xt": "Teochew (Swatow)"}[mk]
+            print(f"[web] {sum(len(w) for w in by_first.values()):,} word readings ({mk}: {name}, in context)")
     for key, d in shards.items():
         _dump(out / "c" / f"{key}.json", d)
     for key, d in pshards.items():

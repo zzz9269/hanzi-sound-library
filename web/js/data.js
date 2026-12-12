@@ -63,7 +63,7 @@ export async function rawEntry(ch) {
   return shard[ch] || null;
 }
 
-const MAPS = ["v", "i", "n", "w", "l", "x", "xy", "xh"];   // x / xy / xh = word readings (Mandarin, Cantonese, Hokkien)
+const MAPS = ["v", "i", "n", "w", "l", "x", "xy", "xh", "xt"];   // x / xy / xh / xt = word readings (Mandarin, Cantonese, Hokkien, Teochew)
 /** Entry for a character with empty columns back-filled from its traditional
  *  form (the dataset is keyed by traditional characters). `from` = the
  *  traditional char used, when any back-fill happened. */

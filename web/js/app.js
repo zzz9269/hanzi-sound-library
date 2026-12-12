@@ -595,9 +595,9 @@ function bindLazyFolds(ch) {
 // ------------------------------------------------- phrase / ruby rendering --
 const MIN_LANGS = new Set(["Hokkien", "Teochew"]);
 // Word-level readings stored on each word's first character, per variety
-// (Mandarin from CC-CEDICT/pypinyin; Cantonese and Taiwanese Hokkien from
-// Wiktionary): 銀行 ngan4 hong4, 行長 hong4 zoeng2, 長大 zoeng2 daai6.
-const WORD_KEY = { Mandarin: "x", Cantonese: "xy", Hokkien: "xh" };
+// (Mandarin from CC-CEDICT/pypinyin; Cantonese, Taiwanese Hokkien and Teochew
+// from Wiktionary): 銀行 ngan4 hong4, 行長 hong4 zoeng2, 快樂 kuai3 lag8.
+const WORD_KEY = { Mandarin: "x", Cantonese: "xy", Hokkien: "xh", Teochew: "xt" };
 const HIST_SYS = { "Middle Chinese (Baxter)": "mc", "Old Chinese (Zhengzhang)": "zz", "Old Chinese": "bs", "Proto-Min": "pm" };
 const nfc = (t) => (t || "").normalize("NFC").toLowerCase();
 

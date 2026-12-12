@@ -162,3 +162,28 @@ def test_min_only_word_does_not_lead():
     # 地 tè is 塊 "place" written 地: the main etymology's tōe / tē lead
     tw = bw.taiwanese_readings(EARTH)
     assert [r for r, _ in tw[:2]] == ["tōe", "tē"] and tw[-1][0] == "tī"
+
+
+def test_teochew_word_readings(tmp_path, monkeypatch):
+    """快樂 reads 樂 as lag8, not its first reading ghaoh8 ("music"); a
+    Chaozhou-city spelling counts as the Swatow reading it stands for
+    (發展 huêg diêng = huag diang); a word whose syllables a character
+    lacks, or that matches the first readings, is not stored."""
+    import gzip, json
+    rows = [{"h": "快樂", "a": [["快乐", "simplified"]], "r": {"t": ["kuai³ lag⁸"]}},
+            {"h": "發展", "r": {"t": ["huêg⁴ diêng²"]}},
+            {"h": "音樂", "r": {"t": ["im¹ ghaoh⁸"]}},
+            {"h": "樂快", "r": {"t": ["lo⁸ kuai³"]}}]
+    src = tmp_path / "zh.jsonl.gz"
+    with gzip.open(src, "wt", encoding="utf-8") as f:
+        for r in rows:
+            f.write(json.dumps(r, ensure_ascii=False, separators=(",", ":")) + "\n")
+    monkeypatch.setattr(bw, "DICT_ZH", src)
+    t = lambda *xs: [{"t": x} for x in xs]
+    ents = {"快": {"v": {"0": t("kuai˨˩˧")}}, "樂": {"v": {"0": t("ghaoh˦", "ngaoh˦", "lag˦")}},
+            "音": {"v": {"0": t("im˧˧")}}, "發": {"v": {"0": t("huag˨")}},
+            "展": {"v": {"0": t("diang˥˨")}}}
+    xt = bw.word_readings_teochew(ents, {"Teochew": 0})["xt"]
+    assert xt["快"] == {"快樂": "kuai˨˩˧ lag˦", "快乐": "kuai˨˩˧ lag˦"}
+    assert "發" not in xt             # huag diang are already the first readings
+    assert "音" not in xt and "樂" not in xt
