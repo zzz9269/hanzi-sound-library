@@ -510,6 +510,7 @@ async function charView(ch) {
     <div id="rd-list" ${settings.view === "tree" ? "hidden" : ""}>
     ${shownRows.length ? `<section class="section"><div class="section-head"><h2>Spoken today</h2><span class="han">現代漢語方言</span><span class="spacer"></span><a class="muted tg-link" href="#/tones">陰平 … 陽入?</a><span class="muted" style="font-size:12.5px">${shownRows.length} varieties</span></div>
       <div class="card rows two">${shownRows.join("")}</div>
+      ${shownRows.some((r) => r.includes("ⁿ")) ? `<p class="muted nasal-note">ⁿ marks a nasal vowel: say it through your nose, with no n sound at the end. Some spellings write it as a final n: Teochew <i>ian</i>, Changsha <i>lonn</i>.</p>` : ""}
       ${hiddenRows.length ? `<details class="fold card" style="margin-top:10px"><summary><span>Hidden in Settings: ${esc(hiddenCols.map((c) => c.label).join(", "))} · <u>show</u></span><span class="chev">${ICON.chev}</span></summary><div class="fold-body rows two">${hiddenRows.join("")}</div></details>` : ""}
     </section>` : ""}
 

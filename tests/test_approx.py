@@ -159,3 +159,19 @@ def test_dotted_vowels_and_rounded_diphthongs():
     assert ak.ipa_to_english("søy˨˦˨") == "seui˨˦˨"
     assert ak.ipa_to_english("tɔy˨˦˨") == "doy˨˦˨"
     assert ak.ipa_to_english("sɨ˥") == "sih˥"
+
+
+def test_nasal_vowels_have_no_n():
+    # 影: POJ iáⁿ and Peng'im ian2 are both /ĩã/, a nasal vowel with no n
+    r = ak.romanization_to_english
+    assert r("iáⁿ", "poj").startswith("yahⁿ")
+    assert r("iánn", "poj").startswith("yahⁿ")          # Tâi-lô spelling
+    assert r("ian2", "teochew").startswith("yahⁿ")
+    assert r("minh8", "teochew").startswith("meeⁿh")     # nasal + glottal stop
+    assert r("san1", "jin").startswith("sahⁿ")           # Taiyuan 三 /sæ̃/
+    assert r("lonn5", "xiang").startswith("lohⁿ")        # Changsha 亂 /lõ/
+    # a real final n stays: POJ 山 san, Changsha 三 san; -ng is untouched
+    assert r("san", "poj").startswith("sahn")
+    assert r("san1", "xiang").startswith("sahn")
+    assert r("ziang2", "teochew").startswith("dzyahng")
+    assert r("soin1", "teochew").startswith("soyⁿ")      # 先 /sõĩ/

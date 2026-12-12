@@ -357,6 +357,7 @@ a.tc:hover { color: var(--accent); border-color: var(--accent); }
 .note code, .code { font: 500 13px ui-monospace, "SF Mono", Menlo, Consolas, monospace; background: var(--surface-2); padding: 1px 6px; border-radius: 6px; }
 .note .ok { color: var(--jade); font-weight: 600; }
 .note .off { color: var(--muted); }
+.nasal-note { font-size: 12.5px; margin: 8px 4px 0; }
 .breakdown { display: grid; gap: 4px; margin-top: 4px; }
 .breakdown div { font-size: 13px; color: var(--ink-2); }
 .breakdown b { font: 700 15px var(--font-han); color: var(--accent); margin-right: 6px; }

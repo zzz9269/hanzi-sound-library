@@ -1016,7 +1016,7 @@ _ROM_ENG = {
     "ch": "ch", "ts": "ts", "ng": "ng", "gn": "ny", "ny": "ny", "nn": "n",
     # vowel clusters / glides
     "oa": "wah", "oe": "er", "eo": "er", "eu": "ew", "au": "ow", "ao": "ow",
-    "ai": "igh", "ei": "ay", "ou": "oh", "iu": "yoo", "ui": "wee",
+    "ai": "igh", "ei": "ay", "ou": "oh", "iu": "yoo", "ui": "wee", "oi": "oy",
     "ia": "yah", "ie": "yeh", "io": "yoh", "ua": "wah", "uo": "waw", "ue": "weh",
     "iou": "yoh", "iau": "yow", "uai": "wy", "uei": "way",   # Changsha / Taiyuan
     "aa": "ah", "oo": "oo", "ee": "ee", "ii": "ih",          # Nanchang ii = ɨ
@@ -1026,12 +1026,24 @@ _ROM_ENG = {
     "a": "ah", "e": "eh", "i": "ee", "o": "oh", "u": "oo", "y": "ew",
     "b": "b", "d": "d", "f": "f", "g": "g", "h": "h", "k": "k", "l": "l",
     "m": "m", "n": "n", "p": "p", "r": "r", "s": "s", "t": "t", "w": "w",
-    "ⁿ": "n", "ŋ": "ng", "ʔ": "", "'": "",
+    "ⁿ": "ⁿ", "ŋ": "ng", "ʔ": "", "'": "",      # ⁿ: a nasal vowel, see _NASAL_N
     # the dotted-below vowels, after _DOT_BELOW turns them into IPA letters
     "ɨ": "ih", "ü": "ew", "ø": "er", "ɔ": "aw", "ɛ": "eh",
     "øü": "eui", "ɔi": "oy",                       # BUC e̤ṳ /øy/, o̤i /ɔy/
 }
 _ROM_KEYS = sorted(_ROM_ENG, key=len, reverse=True)
+
+# Nasal vowels. Several schemes spell them with an n that is not pronounced:
+# POJ iáⁿ (Tâi-lô iánn), Peng'im ian2 /ĩã/, Taiyuan san /sæ̃/, Changsha lonn
+# /lõ/. The ≈ writes ⁿ ("yahⁿ"), as the IPA rows' ≈ does for a tilde. A plain
+# final n stays an n where the scheme has one (POJ san, Changsha san);
+# Teochew and Taiyuan have none (every IPA of their final -n is nasal).
+_NASAL_N = {
+    "poj": re.compile(r"(?<=[aeiouⁿ])nn(?=h?\b)"),
+    "teochew": re.compile(r"(?<=[aeiou])n(?=h?\b)"),
+    "jin": re.compile(r"(?<=[aeiou])n\b"),
+    "xiang": re.compile(r"(?<=[aeiou])nn\b"),
+}
 
 # Pha̍k-fa-sṳ and Bàng-uâ-cê write extra vowels with two dots below (U+0324).
 # Stripped like a tone accent they read as the plain vowel (PFS sṳ /sɨ/ came out
@@ -2505,6 +2517,8 @@ def romanization_to_english(reading: str, scheme: str | None = None) -> str:
     for a, b in _DOT_BELOW.get(scheme, ()):
         s = s.replace(a, b)
     s = "".join(c for c in s if not unicodedata.combining(c)).lower()
+    if scheme in _NASAL_N:
+        s = _NASAL_N[scheme].sub("ⁿ", s)
     out, i, L = [], 0, len(s)
     if scheme == "jyutping" and (jp := _jyutping_english(s)):
         out, L = [jp], 0
