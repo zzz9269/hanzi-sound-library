@@ -627,21 +627,31 @@ function perChar(list, ents, colId, { literary = false, overrides = null, base =
   });
 }
 
-/** Readings that depend on the word (長城 cháng chéng, 銀行 yín háng):
- *  longest match over the words stored on each character's entry. */
+/** Readings that depend on the word (長城 cháng chéng, 銀行 yín háng), over
+ *  the words stored on each character's entry. Longest words are matched from
+ *  the start and from the end; the split with fewer pieces wins, and the one
+ *  from the end on a tie: 學科學 is 學 + 科學 (o̍h kho-ha̍k), not 學科 + 學. */
 function wordReadings(list, ents, key = "x") {
-  const out = new Array(list.length).fill(null);
-  for (let i = 0; i < list.length;) {
-    const x = ents[i]?.[key];
-    let py = null;
-    if (x) {
-      for (let L = Math.min(8, list.length - i); L >= 2 && !py; L--) {
-        const hit = x[list.slice(i, i + L).join("")];
-        if (hit) py = hit.split(" ");
-      }
-    }
-    if (py && py.length) { py.forEach((p, j) => { out[i + j] = p; }); i += py.length; } else i++;
+  const n = list.length;
+  const word = (i, L) => {
+    const r = ents[i]?.[key]?.[list.slice(i, i + L).join("")];
+    const p = r ? r.split(" ") : null;
+    return p && p.length === L ? p : null;
+  };
+  const fwd = [], bwd = [];
+  for (let i = 0; i < n;) {
+    let m = null;
+    for (let L = Math.min(8, n - i); L >= 2 && !m; L--) { const p = word(i, L); if (p) m = [i, p]; }
+    if (m) { fwd.push(m); i += m[1].length; } else i++;
   }
+  for (let j = n; j > 0;) {
+    let m = null;
+    for (let L = Math.min(8, j); L >= 2 && !m; L--) { const p = word(j - L, L); if (p) m = [j - L, p]; }
+    if (m) { bwd.unshift(m); j = m[0]; } else j--;
+  }
+  const pieces = (ws) => ws.length + n - ws.reduce((s, [, p]) => s + p.length, 0);
+  const out = new Array(n).fill(null);
+  for (const [i, p] of pieces(fwd) < pieces(bwd) ? fwd : bwd) p.forEach((s, k) => { out[i + k] = s; });
   return out;
 }
 

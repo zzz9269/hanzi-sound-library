@@ -839,10 +839,11 @@ def word_pinyin(entries: dict, man_idx: int) -> dict[str, dict[str, str]]:
     return out
 
 
-# Wiktionary word readings (kaikki.org extract, data/raw/kaikki/zh_words.json):
-# Cantonese Jyutping and Hokkien POJ for multi-character words, with whether
-# each POJ form is tagged for a Taiwanese location ("tw"), for no location
-# (""), or only for places outside Taiwan ("x").
+# Wiktionary word readings (kaikki.org extract, data/raw/kaikki/zh_words.json,
+# made by ``python -m hanzihub.zh_words``): Cantonese Jyutping and Hokkien POJ
+# for multi-character words, each POJ form tagged General Taiwanese ("gt"),
+# other Taiwanese places ("tw"), Taiwan variant ("tv"), places outside Taiwan
+# only ("x") or no place ("").
 ZH_WORDS = paths.RAW_DIR / "kaikki" / "zh_words.json"
 # Japanese reading types from Wiktionary's kanji categories (呉音, 漢音, 訓…)
 JA_KANJI = paths.RAW_DIR / "kaikki" / "ja_kanji.json"
@@ -927,16 +928,25 @@ def word_readings_yue_nan(entries: dict, colidx: dict) -> dict[str, dict]:
                 store("xy", w, sy, yi)
                 break
         forms = d.get("h", [])
-        tw = [f for f, t in forms if t == "tw"]
-        pool = tw or ([f for f, _ in forms] if forms and all(t == "" for _, t in forms) else [])
+        # Forms said in Taiwan (General Taiwanese or named Taiwanese places)
+        # before a "Taiwan (variant)": 大學 tāi-ha̍k, not tōa-o̍h.
+        tw = ([f for f, t in forms if t in ("gt", "tw")]
+              or [f for f, t in forms if t == "tv"])
+        pool = tw or [f for f, _ in forms]
+        abroad = not tw and any(t == "x" for _, t in forms)
+        owns = [[unicodedata.normalize("NFC", r).lower() for r in reads(c, hi)] for c in w]
         best, score = None, -1
         for f in pool:
             sy = syl_nan(f)
             if not sy or len(sy) != len(w):
                 continue
             # the form sharing most syllables with the characters' own readings
-            sc = sum(x in {unicodedata.normalize("NFC", r).lower() for r in reads(c, hi)}
-                     for x, c in zip(sy, w))
+            sc = sum(x in o for x, o in zip(sy, owns))
+            if abroad:
+                # said only outside Taiwan (親情五十 chhin-chiâⁿ-gǒ͘-cha̍p, Quanzhou
+                # 五 gǒ͘): keep the syllables Taiwan shares, and the character's
+                # Taiwanese reading where it differs (五 gō͘)
+                sy = [x if x in o or not o else o[0] for x, o in zip(sy, owns)]
             if sc > score:
                 best, score = sy, sc
         if best:

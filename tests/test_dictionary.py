@@ -134,6 +134,23 @@ def test_zh_readings_one_place_per_variety():
                  "t": ["le² ho²"], "k": ["ngì-hó"]}
 
 
+
+def test_zh_readings_general_taiwanese_first():
+    """大學: Wiktionary lists the Taiwan variant tōa-o̍h before the General
+    Taiwanese tāi-ha̍k; the variant goes last. City-tagged forms keep their
+    place (你 lí, tagged for Taiwanese cities, before General Taiwanese ní)."""
+    pl = ["Min-Nan", "Hokkien", "Xiamen", "Quanzhou", "Zhangzhou", "POJ"]
+    r = zh_readings([
+        {"zh_pron": "tōa-o̍h", "tags": pl + ["Taiwan", "variant"]},
+        {"zh_pron": "tāi-ha̍k", "tags": pl, "raw_tags": ["General Taiwanese"]},
+    ])
+    assert r["h"] == ["tāi-ha̍k", "tōa-o̍h"]
+    r = zh_readings([
+        {"zh_pron": "lí", "tags": ["Min-Nan", "Hokkien", "Xiamen", "Kaohsiung", "Tainan", "POJ"]},
+        {"zh_pron": "ní", "tags": pl, "raw_tags": ["General Taiwanese"]},
+    ])
+    assert r["h"] == ["lí", "ní"]
+
 def test_translation_fits_rejects_wrong_word_splits():
     hello = {"d": [{"s": [{"g": "hello; hi"}]}]}
     assert translation_fits(hello, "Hello!")

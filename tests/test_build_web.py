@@ -187,3 +187,38 @@ def test_teochew_word_readings(tmp_path, monkeypatch):
     assert xt["快"] == {"快樂": "kuai˨˩˧ lag˦", "快乐": "kuai˨˩˧ lag˦"}
     assert "發" not in xt             # huag diang are already the first readings
     assert "音" not in xt and "樂" not in xt
+
+
+def test_hokkien_word_reading_prefers_general_taiwanese(tmp_path, monkeypatch):
+    """A form said in Taiwan beats a Taiwan variant (大學 tāi-ha̍k, not tōa-o̍h); a
+    form given only for places outside Taiwan keeps the syllables Taiwan
+    shares and takes the character's Taiwanese reading elsewhere (Quanzhou
+    果 kér → kó, 五 gǒ͘ → gō͘), unless the character has none (狗犅 káng)."""
+    import json
+    words = {"大學": {"h": [["tōa-o̍h", "tv"], ["tāi-ha̍k", "gt"]]},
+             "水果": {"h": [["chúi-kér", "x"], ["chúi-kó", "x"]]},
+             "果子": {"h": [["kér-chí", "x"]]},
+             "親情五": {"h": [["chhin-chiâⁿ-gǒ͘", "x"]]},
+             "狗犅": {"h": [["káu-káng", "x"]]}}
+    src = tmp_path / "zh_words.json"
+    src.write_text(json.dumps(words, ensure_ascii=False), "utf-8")
+    monkeypatch.setattr(bw, "ZH_WORDS", src)
+    t = lambda *xs: [{"t": x} for x in xs]
+    ents = {"大": {"v": {"0": t("tōa", "tāi")}}, "學": {"v": {"0": t("o̍h", "ha̍k")}},
+            "水": {"v": {"0": t("chúi")}}, "果": {"v": {"0": t("kó")}}, "子": {"v": {"0": t("chí")}},
+            "親": {"v": {"0": t("chhin")}}, "情": {"v": {"0": t("chêng", "chiâⁿ")}},
+            "五": {"v": {"0": t("gō͘")}}, "狗": {"v": {"0": t("káu")}}, "犅": {"v": {}}}
+    xh = bw.word_readings_yue_nan(ents, {"Cantonese": 1, "Hokkien": 0})["xh"]
+    assert xh["大"]["大學"] == "tāi ha̍k"
+    assert "水" not in xh and "果" not in xh   # chúi kó, kó chí: the first readings
+    assert xh["親"]["親情五"] == "chhin chiâⁿ gō͘"
+    assert xh["狗"]["狗犅"] == "káu káng"
+
+
+def test_zh_words_tags():
+    from hanzihub.zh_words import poj_tag
+    assert poj_tag({"Hokkien", "POJ", "Xiamen"}, {"General Taiwanese"}) == "gt"
+    assert poj_tag({"Hokkien", "POJ", "Xiamen", "Taiwan", "variant"}, set()) == "tv"
+    assert poj_tag({"Hokkien", "POJ", "Kaohsiung"}, {"Tamsui"}) == "tw"
+    assert poj_tag({"Min-Nan", "Hokkien", "POJ", "Quanzhou"}, set()) == "x"
+    assert poj_tag({"Min-Nan", "Hokkien", "POJ"}, set()) == ""

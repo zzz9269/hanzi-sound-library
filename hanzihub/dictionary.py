@@ -309,6 +309,9 @@ def zh_readings(sounds: list[dict]) -> dict[str, list[str]]:
                 x = x.translate(_SUP)
             if x and x not in r[k] and len(r[k]) < 3:
                 r[k].append(x)
+    # Taiwanese forms in Wiktionary's order, "Taiwan (variant)" last
+    # (大學 tāi-ha̍k, then tōa-o̍h)
+    tw = []
     for s in sounds:
         p, tags, raw = s.get("zh_pron"), set(s.get("tags") or []), set(s.get("raw_tags") or [])
         if not p:
@@ -319,7 +322,8 @@ def zh_readings(sounds: list[dict]) -> dict[str, list[str]]:
             add("y", p)
         elif {"Hokkien", "POJ"} <= tags:
             if (tags | raw) & _TW_PLACES or "General Taiwanese" in raw:
-                add("h", p)
+                variant = {"Taiwan", "variant"} <= tags and "General Taiwanese" not in raw
+                tw.append((variant, len(tw), p))
             elif tags == {"Min-Nan", "Hokkien", "POJ"}:
                 add("hg", p)
         elif {"Teochew", "Peng'im"} <= tags:
@@ -328,6 +332,8 @@ def zh_readings(sounds: list[dict]) -> dict[str, list[str]]:
             add("k", p)
         elif "Wu" in tags and "Shanghai" in tags and "Wugniu" in raw:
             add("w", p)
+    for _, _, p in sorted(tw):
+        add("h", p)
     if r.get("h"):
         r.pop("hg", None)
     return dict(r)
