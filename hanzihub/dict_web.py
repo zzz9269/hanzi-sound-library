@@ -313,11 +313,12 @@ def export(out: Path, verbose: bool = True) -> dict:
         if verbose:
             print(f"[web] dictionary {lang}: {len(entries):,} entries, {size / 1e6:.0f} MB")
     _dump(out / "dict-files.json", files)
-    # Chinese character → Japanese kanji spellings (and back), so a query in
-    # Chinese characters also finds Japanese words (build_kanji_variants.py)
+    # each character's other spellings in each language, so 审查, 審查 and 審査
+    # all find the same word (build_kanji_variants.py)
     kv = Path(__file__).resolve().parent / "data" / "kanji_variants.json"
     if kv.exists():
-        meta.update(json.loads(kv.read_text("utf-8")))
+        t = json.loads(kv.read_text("utf-8"))
+        meta.update({k: t[k] for k in ("kj", "hz", "kh", "vh")})
     _dump(out / "dict.json", meta)
     return meta
 

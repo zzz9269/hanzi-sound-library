@@ -113,7 +113,7 @@ def traditional(han: str, hz: dict[str, str]) -> str:
 def load_hz() -> dict[str, str]:
     p = Path(__file__).resolve().parent / "data" / "kanji_variants.json"
     try:
-        return json.loads(p.read_text("utf-8")).get("hz", {})
+        return json.loads(p.read_text("utf-8")).get("trad", {})
     except (OSError, ValueError):
         return {}
 

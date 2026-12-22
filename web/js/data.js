@@ -63,7 +63,8 @@ export async function rawEntry(ch) {
   return shard[ch] || null;
 }
 
-const MAPS = ["v", "i", "n", "w", "l", "x", "xy", "xh", "xt"];   // x / xy / xh / xt = word readings (Mandarin, Cantonese, Hokkien, Teochew)
+// x / xy / xh / xt / xj = word readings (Mandarin, Cantonese, Hokkien, Teochew, Japanese)
+const MAPS = ["v", "i", "n", "w", "l", "x", "xy", "xh", "xt", "xj"];
 /** Entry for a character with empty columns back-filled from its traditional
  *  form (the dataset is keyed by traditional characters). `from` = the
  *  traditional char used, when any back-fill happened. */
@@ -78,6 +79,8 @@ export async function entry(ch) {
   // reading types describe the Japanese column they came with
   const ja = COLIDX["Japanese"];
   if (!own.jt && t.jt && !own.v?.[ja]) out.jt = t.jt;
+  // jf: the character's other kanji spellings in Japanese (學 → 学)
+  if (t.jf) out.jf = [...new Set((own.jf || "") + t.jf)].join("");
   let used = false;
   for (const m of MAPS) {
     if (!t[m]) continue;
@@ -103,6 +106,11 @@ export function entries(list) {
 
 export const provenance = async (ch) =>
   (await getJSON(`p/${shardKey(ch)}.json`).catch(() => ({})))[ch] || [];
+
+/** What each Middle Chinese initial and rhyme became, with counts, and each
+ *  scholar's reconstruction by rhyme position (hanzihub/correspond.py). */
+export const corr = () => getJSON("corr.json");
+export const recon = () => getJSON("recon.json");
 
 /** First reading of a column for a character entry, or null. */
 export function first(e, colId) {

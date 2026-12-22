@@ -18,6 +18,8 @@ Layout of ``web/data/``::
     s/rd/<a>.json        reading key → [[char, colIdx]]   (first letter)
     s2t.json             simplified → traditional (single chars)
     poems.json, passages.json
+    corr.json   Middle Chinese initial / rhyme → what it became, with counts
+    recon.json  rhyme position → each scholar's reconstruction
 """
 from __future__ import annotations
 
@@ -33,8 +35,9 @@ from pathlib import Path
 import pandas as pd
 
 from . import appkit as ak
+from . import correspond
 from . import paths
-from .sources import unihan_readings, wiktionary_zhpron
+from .sources import mcpdict, unihan_readings, wiktionary_zhpron
 from .tone_class import tone_class
 
 OUT = paths.ROOT / "web" / "data"
@@ -847,6 +850,7 @@ def word_pinyin(entries: dict, man_idx: int) -> dict[str, dict[str, str]]:
 ZH_WORDS = paths.RAW_DIR / "kaikki" / "zh_words.json"
 # Japanese reading types from Wiktionary's kanji categories (呉音, 漢音, 訓…)
 JA_KANJI = paths.RAW_DIR / "kaikki" / "ja_kanji.json"
+JA_HISTORICAL = paths.RAW_DIR / "kaikki" / "ja_historical.json"
 _JA_TYPES = ("goon", "kan'on", "tōon", "kan'yōon", "soon", "on")
 
 
@@ -857,9 +861,12 @@ def _kata(s: str) -> str:
 def ja_reading_types() -> dict[str, dict]:
     """``{kanji: {"o": {katakana: "type[,type]"}, "k": [kun…], "j": 1}}``: which on'yomi
     Wiktionary attests and of what type, its kun'yomi (okurigana dot
-    dropped, as in the Japanese column), and whether the kanji is jōyō."""
+    dropped, as in the Japanese column), and whether the kanji is jōyō. "h":
+    on'yomi whose spelling changed, in historical kana (ja_history.py):
+    {"ビョウ": "びやう"}."""
     if not JA_KANJI.exists():
         return {}
+    old = json.loads(JA_HISTORICAL.read_text("utf-8")) if JA_HISTORICAL.exists() else {}
     out = {}
     for c, d in json.loads(JA_KANJI.read_text("utf-8")).items():
         o = {}
@@ -872,6 +879,9 @@ def ja_reading_types() -> dict[str, dict]:
         e = {}
         if o:   # a reading can be several types: 水 スイ is go-on and kan-on
             e["o"] = {r: ",".join(ts) for r, ts in o.items()}
+            h = {_kata(r): x for r, x in old.get(c, {}).items() if _kata(r) in o}
+            if h:
+                e["h"] = h
         if k:
             e["k"] = k
         if e:
@@ -879,6 +889,61 @@ def ja_reading_types() -> dict[str, dict]:
                 e["j"] = 1
             out[c] = e
     return out
+
+
+def share_ja_types(jt: dict, entries: dict, colidx: dict) -> dict[str, dict]:
+    """Reading types for older spellings, from the form Japanese writes now:
+    Wiktionary files ガク go-on under 学, not 學. Only for on'yomi the older
+    character itself lists, and only when the two are one word by Middle
+    Chinese position (or the modern form has none): 瀋 is written 沈 too, but
+    isn't 沈. "f" names the form the types came from."""
+    from .dictionary import kana_romaji
+    if not KANJI_VARIANTS.exists():
+        return {}
+    kj = json.loads(KANJI_VARIANTS.read_text("utf-8"))["kj"]
+    on, pos = colidx["Japanese On"], colidx["Middle Chinese (position)"]
+    get = lambda c, k: {r["t"] for r in entries.get(c, {}).get("v", {}).get(k, [])}
+    out = {}
+    for c, forms in kj.items():
+        src = jt.get(forms[0], {})
+        if c not in entries or jt.get(c, {}).get("o") or not src.get("o"):
+            continue
+        mine, theirs = get(c, pos), get(forms[0], pos)
+        if theirs and mine != theirs:
+            continue
+        listed = get(c, on)
+        o = {k: t for k, t in src["o"].items() if kana_romaji(k) in listed}
+        if o:
+            e = {**jt.get(c, {}), "o": o, "f": forms[0]}
+            h = {k: x for k, x in src.get("h", {}).items() if k in o}
+            out[c] = {**e, "h": h} if h else e
+    return out
+
+
+# How Japanese reads each written word, from JMdict (ja_words.py)
+JA_WORDS = paths.DATA_DIR / "raw" / "jmdict" / "ja_words.json"
+KANJI_VARIANTS = Path(__file__).resolve().parent / "data" / "kanji_variants.json"
+
+
+def word_readings_ja(entries: dict) -> tuple[dict[str, dict], dict[str, str]]:
+    """({first: {word: "がくせい" or "きょう,こんにち"}}, {char: its other kanji
+    spellings in Japanese}). Words keep their Japanese spelling (学生) and sit
+    on every character their first kanji can be typed as (学 and 學), so the
+    app matches them after respelling the text with the second table."""
+    if not JA_WORDS.exists():
+        return {}, {}
+    words = json.loads(JA_WORDS.read_text("utf-8"))
+    kj = json.loads(KANJI_VARIANTS.read_text("utf-8"))["kj"]
+    typed = defaultdict(list)                       # 学 → [學, …]
+    for c, js in kj.items():
+        for j in js:
+            typed[j].append(c)
+    out = defaultdict(dict)
+    for w, r in words.items():
+        for first in {w[0], *typed.get(w[0], [])}:
+            if first in entries:
+                out[first][w] = r
+    return dict(out), {c: js for c, js in kj.items() if c in entries}
 
 
 def word_readings_yue_nan(entries: dict, colidx: dict) -> dict[str, dict]:
@@ -1164,10 +1229,16 @@ def build(out: Path = OUT, verbose=True):
     if verbose:
         print(f"[web] {n_words:,} word readings (Mandarin, in context)")
     jt = ja_reading_types()
+    jt |= share_ja_types(jt, all_entries, colidx)
     for c, t in jt.items():
         key = f"{ord(c) >> 8:x}"
         if c in shards[key]:
             shards[key][c]["jt"] = t
+    # what each Middle Chinese initial and rhyme became, counted from the data
+    _dump(out / "corr.json", correspond.correspondences(all_entries, colidx, rank_of))
+    gy = mcpdict.OUT_DIR / "廣韻.tsv"
+    if gy.exists():
+        _dump(out / "recon.json", correspond.reconstructions(gy))
     if verbose and jt:
         print(f"[web] {len(jt):,} kanji with Wiktionary reading types (jt)")
     yn = {**word_readings_yue_nan(all_entries, colidx), **word_readings_teochew(all_entries, colidx)}
@@ -1178,6 +1249,13 @@ def build(out: Path = OUT, verbose=True):
         if verbose:
             name = {"xy": "Cantonese", "xh": "Taiwanese Hokkien", "xt": "Teochew (Swatow)"}[mk]
             print(f"[web] {sum(len(w) for w in by_first.values()):,} word readings ({mk}: {name}, in context)")
+    xj, jf = word_readings_ja(all_entries)
+    for first, words in xj.items():
+        shards[f"{ord(first) >> 8:x}"][first]["xj"] = dict(sorted(words.items()))
+    for c, js in jf.items():
+        shards[f"{ord(c) >> 8:x}"][c]["jf"] = js
+    if verbose and xj:
+        print(f"[web] {len({w for ws in xj.values() for w in ws}):,} word readings (xj: Japanese)")
     for key, d in shards.items():
         _dump(out / "c" / f"{key}.json", d)
     for key, d in pshards.items():

@@ -14,9 +14,9 @@ listed here.
 |---|---|---|---|
 | Unicode **Unihan** database | Mandarin, Cantonese, Tang, Japanese, Korean, Vietnamese, fanqie, definitions, phonetic series | <https://www.unicode.org/charts/unihan.html> | Unicode License v3 |
 | **Wiktionary** (zh-pron, dial-pron, glyph origin, etymology; also fetched live by the app) | Sinitic romanisations, 39 dial-pron localities | <https://en.wiktionary.org> | CC BY-SA 4.0 |
-| **kaikki.org** machine-readable Wiktionary (Chinese + Okinawan) | locality IPA (~45 points), Okinawan readings | <https://kaikki.org> | CC BY-SA 4.0 (Wiktionary-derived) |
+| **kaikki.org** machine-readable Wiktionary (Chinese + Okinawan) | locality IPA (~45 points), Okinawan readings, go-on / kan-on labels, pre-1946 spellings of on'yomi (`data/raw/kaikki/ja_historical.json`) | <https://kaikki.org> | CC BY-SA 4.0 (Wiktionary-derived) |
 | **WikiHan** (`wikihan-ipa.tsv`) | branch IPA, MC Baxter IPA | Chang et al. 2022, <https://github.com/kalvinchang/wikihan> | CC BY-SA 4.0 (Wiktionary-derived) |
-| **漢字音典 / MCPDict** (`osfans/MCPDict`, pinned commit) | ~50 locality tables, Hán-Việt, Korean hanja, 廣韻 | <https://github.com/osfans/MCPDict> | see the repository; each table credits its published 方言志 / 調查報告 |
+| **漢字音典 / MCPDict** (`osfans/MCPDict`, pinned commit) | ~50 locality tables, Hán-Việt, Korean hanja, 廣韻, and nine reconstructions (by seven scholars) of each Middle Chinese position (from nk2028's Qieyun data) | <https://github.com/osfans/MCPDict> | see the repository; each table credits its published 方言志 / 調查報告 |
 | **Baxter–Sagart** Old Chinese reconstruction (2014, v1.1) | Old Chinese, Middle Chinese transcription | <https://ocbaxtersagart.lsait.lsa.umich.edu> | distributed by the authors; see their site |
 | **韻典網 ytenx** | Old Chinese (Zhengzhang) | <https://ytenx.org> | see the site |
 | **nk2028 qieyun-data** (廣韻) | fanqie, MC rime positions | <https://github.com/nk2028/qieyun-data> | see the repository |
@@ -32,7 +32,7 @@ them. Every definition block in an entry names the source it came from.
 |---|---|---|---|
 | **CC-CEDICT** (MDBG) | Chinese words, Mandarin readings and definitions | <https://www.mdbg.net/chinese/dictionary?page=cedict> | CC BY-SA 4.0 |
 | **CC-Canto** and the CC-CEDICT Cantonese readings (Pleco) | Cantonese words, Jyutping, definitions | <https://cccanto.org> | CC BY-SA 3.0 |
-| **JMdict** (Electronic Dictionary Research and Development Group) | Japanese words, kana readings, definitions | <https://www.edrdg.org/jmdict/j_jmdict.html> | CC BY-SA 4.0, per the [EDRDG licence](https://www.edrdg.org/edrdg/licence.html) |
+| **JMdict** (Electronic Dictionary Research and Development Group) | Japanese words, kana readings, definitions; how Japanese reads each word on the phrase and Read pages (`data/raw/jmdict/ja_words.json`) | <https://www.edrdg.org/jmdict/j_jmdict.html> | CC BY-SA 4.0, per the [EDRDG licence](https://www.edrdg.org/edrdg/licence.html) |
 | **Wiktionary**, via **kaikki.org** | Chinese, Japanese, Korean and Vietnamese definitions and examples; Hokkien, Teochew, Hakka and Wu readings; hanja; chữ Hán / Nôm | <https://kaikki.org> | CC BY-SA 4.0 |
 | **한국어기초사전 Korean Basic Dictionary** (National Institute of Korean Language), via its Open API and its full export of 2023-06-01 (as republished at <https://huggingface.co/datasets/hac541309/basic_korean_dict>), which supplies most example sentences and idioms | Korean words, English definitions, hanja, learner levels, standard pronunciation, example phrases and sentences, idioms | <https://krdict.korean.go.kr> | CC BY-SA 2.0 KR |
 | Korean romanisation | Revised Romanization, worked out by `hanzihub/ko_rom.py` from KRDict's standard pronunciation (or, for a loanword, the spelling), else Wiktionary's | — | (this project, MIT) |

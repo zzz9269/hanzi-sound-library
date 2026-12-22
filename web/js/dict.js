@@ -142,19 +142,24 @@ export function related(k, x, st) {
 }
 
 /** Other spellings of a query in Chinese characters, from dict.json's
- *  tables: as Japanese kanji for Japanese (學校 → 学校, 气 → 気), as
- *  traditional characters for Chinese (駅 → 驛). Converted forms first. */
+ *  tables: as Japanese kanji (學校 → 学校, 气 → 気), as Chinese characters
+ *  (駅 → 驛), as Korean hanja (审查 / 審查 → 審査: 查 and 査 look alike but are
+ *  two characters to a computer), as Vietnamese Hán / Nôm. Converted forms
+ *  first. */
 export function variants(k, table) {
   if (!table || !/[㐀-鿿]/.test(k)) return [];
   let out = [""];
   for (const ch of Array.from(k)) {
     const opts = [...Array.from(table[ch] || ""), ch];
     const next = [];
-    for (const pre of out) for (const o of opts) if (next.length < 16) next.push(pre + o);
+    for (const pre of out) for (const o of opts) if (next.length < 32) next.push(pre + o);
     out = next;
   }
-  return out.filter((v) => v !== k).slice(0, 8);
+  return out.filter((v) => v !== k).slice(0, 24);
 }
+const TABLE = { ja: "kj", zh: "hz", ko: "kh", vi: "vh" };
+/** The query itself and its other spellings in one language's dictionary. */
+export const spellings = (k, lang) => [k, ...variants(k, META?.[TABLE[lang]])];
 
 // English words the index leaves out (mirrors _STOP in hanzihub/dict_web.py)
 const STOP = new Set(("a an the of to in on at for by with from as or and is be sb sth ones " +
@@ -209,8 +214,8 @@ async function allWords(q, L) {
 /** Refs for a query, best first: exact key matches ranked by score (headword,
  *  then other spellings and readings, then English) and commonness, then keys
  *  that start with the query. ``langs`` limits the languages searched.
- *  Japanese is also searched with the query's kanji spellings, Chinese with
- *  the traditional spellings of Japanese kanji (see variants). */
+ *  Each language is also searched with its own spellings of the query's
+ *  characters (see variants). */
 export async function search(q, { limit = 60, langs = null } = {}) {
   const ew = englishWords(q);
   const k = ew.length === 1 ? ew[0] : fold(q);            // "to eat" is searched as "eat"
@@ -220,9 +225,7 @@ export async function search(q, { limit = 60, langs = null } = {}) {
   const one = Array.from(k).length === 1;
   const jobs = [];                                   // [lang, key]
   for (const l of L) {
-    jobs.push([l, k, 0]);
-    const alt = l === "ja" ? META.kj : l === "zh" ? META.hz : null;
-    for (const v of variants(k, alt)) jobs.push([l, v, 1]);
+    spellings(k, l).forEach((v, n) => jobs.push([l, v, n ? 1 : 0]));
   }
   const files = await Promise.all(jobs.map(([l, key]) =>
     get(`${one ? "x1" : "x"}/${l}/${one ? bucket(key, META.buckets1 || 256) : bucket(key)}.json`)));

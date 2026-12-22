@@ -40,26 +40,31 @@ def test_kanji_variants_table():
     # Chinese characters → the Japanese kanji the Japanese index uses
     d = json.loads((ROOT / "hanzihub" / "data" / "kanji_variants.json").read_text("utf-8"))
     kj, hz = d["kj"], d["hz"]
-    assert kj["學"] == "学" and kj["气"] == "気" and kj["广"] == "広" and kj["铁"] == "鉄"
-    assert set(kj["发"]) == {"発", "髪"}
-    assert "国" not in kj                      # already the Japanese form
-    assert hz["駅"] == "驛" and hz["気"] == "氣"
+    # the usual Japanese form first, then older ones its words also use
+    assert kj["學"] == "学" and [kj[c][0] for c in "气广铁"] == ["気", "広", "鉄"]
+    assert {"発", "髪"} <= set(kj["发"])
+    assert kj["国"] == "國" and "校" not in kj
+    assert hz["駅"].startswith("驛") and hz["気"].startswith("氣")
+    # look-alike characters with codes of their own: 查 is 査 in Korean
+    assert "査" in d["kh"]["查"] and "敎" in d["kh"]["教"] and "産" in d["kh"]["产"]
+    assert d["trad"]["駅"] == "驛"
 
 
 @pytest.mark.skipif(not shutil.which("node"), reason="needs node")
 def test_search_variants_js():
     url = (ROOT / "web" / "js" / "dict.js").as_uri()
-    d = json.loads((ROOT / "hanzihub" / "data" / "kanji_variants.json").read_text("utf-8"))
-    js = (f"import {{ variants }} from {json.dumps(url)};"
-          f"const t = {json.dumps(d['kj'], ensure_ascii=False)};"
-          "console.log(JSON.stringify([variants('學校', t), variants('发明', t), variants('国', t),"
-          " variants('hello', t)]));")
+    table = str(ROOT / "hanzihub" / "data" / "kanji_variants.json")
+    js = (f"import {{ variants }} from {json.dumps(url)}; import fs from 'fs';"
+          f"const d = JSON.parse(fs.readFileSync({json.dumps(table)}, 'utf-8')), t = d.kj;"
+          "console.log(JSON.stringify([variants('學校', t), variants('发明', t), variants('校', t),"
+          " variants('hello', t), variants('審查', d.kh), variants('审查', d.kh)]));")
     out = subprocess.run(["node", "--input-type=module", "-e", js], capture_output=True,
                          text=True, encoding="utf-8", check=True).stdout
     v = json.loads(out)
-    assert v[0] == ["学校"]
+    assert v[0][0] == "学校"
     assert v[1][0] == "発明" and "髪明" in v[1]
     assert v[2] == [] and v[3] == []
+    assert "審査" in v[4] and "審査" in v[5]    # Korean writes 심사 with 査, not 查
 
 
 @pytest.mark.skipif(not shutil.which("node"), reason="needs node")

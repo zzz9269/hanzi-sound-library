@@ -363,3 +363,41 @@ export function hangulRR(s) {
     return c >= 0 && c < 11172 ? RR_I[Math.floor(c / 588)] + RR_V[Math.floor((c % 588) / 28)] + RR_F[c % 28] : ch;
   }).join("");
 }
+
+// -------------------------------------------------------------- kana --
+// kana → Hepburn as typed (long vowels as written: びょう byou)
+const KANA = (() => {
+  const rows = {
+    "": "あいうえお", k: "かきくけこ", s: "さしすせそ", t: "たちつてと", n: "なにぬねの",
+    h: "はひふへほ", m: "まみむめも", y: "や ゆ よ", r: "らりるれろ", w: "わゐ ゑを",
+    g: "がぎぐげご", z: "ざじずぜぞ", d: "だぢづでど", b: "ばびぶべぼ", p: "ぱぴぷぺぽ",
+  };
+  const m = {};
+  for (const [c, ks] of Object.entries(rows))
+    [...ks].forEach((k, i) => { if (k !== " ") m[k] = c + "aiueo"[i]; });
+  Object.assign(m, { し: "shi", ち: "chi", つ: "tsu", ふ: "fu", じ: "ji", ぢ: "ji", づ: "zu",
+    ゐ: "i", ゑ: "e", を: "o", ん: "n", ぁ: "a", ぃ: "i", ぅ: "u", ぇ: "e", ぉ: "o" });
+  return m;
+})();
+const SMALL_Y = { ゃ: "a", ゅ: "u", ょ: "o" };
+export const toHira = (s) => s.replace(/[ァ-ヶ]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60));
+export function kanaRomaji(kana) {
+  const h = toHira(kana).replace(/[.\-・]/g, "");
+  let out = "", dbl = false;
+  for (let i = 0; i < h.length; i++) {
+    const c = h[i];
+    if (c === "っ") { dbl = true; continue; }
+    if (c === "ー") { out += out.slice(-1); continue; }
+    let r = KANA[c];
+    if (r == null) { out += c; continue; }
+    const sm = SMALL_Y[h[i + 1]];
+    if (sm && r.endsWith("i") && r !== "i") {     // きゃ kya, しゃ sha, じゃ ja
+      r = /^(sh|ch|j)/.test(r) ? r.slice(0, -1) + sm : r.slice(0, -1) + "y" + sm;
+      i++;
+    }
+    if (dbl) { out += r.startsWith("ch") ? "t" : r[0]; dbl = false; }
+    out += r;
+  }
+  return dbl ? out + "-" : out;     // ガッ: a geminating form (gat-, gak-)
+}
+export const isKata = (s) => /[ァ-ヶ]/.test(s) && !/[ぁ-ゖ]/.test(s);

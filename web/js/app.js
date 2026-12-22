@@ -2,6 +2,7 @@ import * as D from "./data.js";
 import * as A from "./audio.js";
 import * as W from "./wikt.js";
 import * as T from "./tree.js";
+import * as C from "./compare.js";
 import * as N from "./notation.js";
 import * as X from "./dict.js";
 
@@ -62,7 +63,7 @@ const READ_LANGS = ["Mandarin", "Cantonese", "Hokkien", "Teochew", "Hakka", "Wu"
   "Gan", "Xiang", "Jin", "Korean (Hangul)", "Vietnamese", "Japanese On",
   "Middle Chinese (Baxter)", "Old Chinese (Zhengzhang)"];
 const LANG_NAME = {
-  "Korean (Hangul)": "Korean", "Japanese On": "Japanese on'yomi",
+  "Korean (Hangul)": "Korean", "Japanese On": "Japanese",
   "Middle Chinese (Baxter)": "Middle Chinese", "Old Chinese (Zhengzhang)": "Old Chinese",
 };
 const langName = (id) => LANG_NAME[id] || COL(id)?.label || id;
@@ -197,41 +198,7 @@ function simpleRow(label, native, scheme, inner) {
 // ------------------------------------------------- Japanese / Korean text --
 // Romaji is computed from each kana chip, so the romanisation always matches
 // the reading it sits under (and what the voice is given to say).
-const KANA = (() => {
-  const rows = {
-    "": "あいうえお", k: "かきくけこ", s: "さしすせそ", t: "たちつてと", n: "なにぬねの",
-    h: "はひふへほ", m: "まみむめも", y: "や ゆ よ", r: "らりるれろ", w: "わゐ ゑを",
-    g: "がぎぐげご", z: "ざじずぜぞ", d: "だぢづでど", b: "ばびぶべぼ", p: "ぱぴぷぺぽ",
-  };
-  const m = {};
-  for (const [c, ks] of Object.entries(rows))
-    [...ks].forEach((k, i) => { if (k !== " ") m[k] = c + "aiueo"[i]; });
-  Object.assign(m, { し: "shi", ち: "chi", つ: "tsu", ふ: "fu", じ: "ji", ぢ: "ji", づ: "zu",
-    ゐ: "i", ゑ: "e", を: "o", ん: "n", ぁ: "a", ぃ: "i", ぅ: "u", ぇ: "e", ぉ: "o" });
-  return m;
-})();
-const SMALL_Y = { ゃ: "a", ゅ: "u", ょ: "o" };
-const toHira = (s) => s.replace(/[ァ-ヶ]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60));
-function kanaRomaji(kana) {
-  const h = toHira(kana).replace(/[.\-・]/g, "");
-  let out = "", dbl = false;
-  for (let i = 0; i < h.length; i++) {
-    const c = h[i];
-    if (c === "っ") { dbl = true; continue; }
-    if (c === "ー") { out += out.slice(-1); continue; }
-    let r = KANA[c];
-    if (r == null) { out += c; continue; }
-    const sm = SMALL_Y[h[i + 1]];
-    if (sm && r.endsWith("i") && r !== "i") {     // きゃ kya, しゃ sha, じゃ ja
-      r = /^(sh|ch|j)/.test(r) ? r.slice(0, -1) + sm : r.slice(0, -1) + "y" + sm;
-      i++;
-    }
-    if (dbl) { out += r.startsWith("ch") ? "t" : r[0]; dbl = false; }
-    out += r;
-  }
-  return dbl ? out + "-" : out;     // ガッ: a geminating form (gat-, gak-)
-}
-const isKata = (s) => /[ァ-ヶ]/.test(s) && !/[ぁ-ゖ]/.test(s);
+const { kanaRomaji, isKata } = N;      // kana → Hepburn, in notation.js
 
 // Hangul syllable → Revised Romanization (single syllables, so no assimilation)
 const RR_I = ["g", "kk", "n", "d", "tt", "r", "m", "b", "pp", "s", "ss", "", "j", "jj", "ch", "k", "t", "p", "h"];
@@ -298,7 +265,7 @@ function sinoRows(e) {
     const rare = (rs) => rs.length ? `<details class="ja-rare"><summary>${rs.length} more listed only in Unihan</summary><div class="readings">${rs.map(chip).join("")}</div><div class="muted" style="font-size:12.5px">Wiktionary doesn't list ${rs.length > 1 ? "these" : "this"} for the character: often a rare, historical or name reading.</div></details>` : "";
     const onBody = onK.length || onRare.length ? `<div class="readings">${onK.map(chip).join("")}</div>${rare(onRare)}` : on.length ? roRow(on) : "";
     const kunBody = kunK.length || kunRare.length ? `<div class="readings">${kunK.map(chip).join("")}</div>${rare(kunRare)}` : kun.length ? roRow(kun) : "";
-    const joyo = jt.j ? " · 常用 jōyō kanji" : "";
+    const joyo = jt.j ? " · 常用 jōyō kanji" : jt.f ? ` · types as recorded for ${jt.f}, the form Japanese writes now` : "";
     if (onBody) out.push(simpleRow("Japanese on'yomi", "音読み", "Sino-Japanese · borrowed from Chinese" + joyo, onBody));
     if (kunBody) out.push(simpleRow("Japanese kun'yomi", "訓読み", "native Japanese word · not from Chinese", kunBody));
   }
@@ -453,6 +420,7 @@ async function charView(ch) {
   pushRecent(ch);
   document.title = `${ch} · 漢字音庫`;
   const k = e.k || [];
+  const shown = ["tree", "cmp"].includes(settings.view) ? settings.view : "list";
   const man = e.v?.[D.colIdx("Mandarin")] || [];
   const can = e.v?.[D.colIdx("Cantonese")] || [];
   const simp = D.toSimp(ch) !== ch ? D.toSimp(ch) : null;
@@ -498,16 +466,22 @@ async function charView(ch) {
     </div>
 
     <div class="view-toggle" role="group" aria-label="Layout">
-      <div class="seg" id="view-toggle">${[["list", "Readings"], ["tree", "Family tree"]].map(([v, t]) =>
-        `<button data-v="${v}" class="${(settings.view === "tree") === (v === "tree") ? "on" : ""}" aria-pressed="${(settings.view === "tree") === (v === "tree")}">${t}</button>`).join("")}</div>
+      <div class="seg" id="view-toggle">${[["list", "Readings"], ["tree", "Family tree"], ["cmp", "Compare"]].map(([v, t]) =>
+        `<button data-v="${v}" class="${shown === v ? "on" : ""}" aria-pressed="${shown === v}">${t}</button>`).join("")}</div>
     </div>
 
-    <section class="section" id="rd-tree" ${settings.view === "tree" ? "" : "hidden"}>
+    <section class="section" id="rd-tree" ${shown === "tree" ? "" : "hidden"}>
       <div class="section-head"><h2>How the readings evolved</h2><span class="han">語音演變</span></div>
       <div class="card tree-card">${T.treeHTML(e, ch)}</div>
     </section>
 
-    <div id="rd-list" ${settings.view === "tree" ? "hidden" : ""}>
+    <section class="section" id="rd-cmp" ${shown === "cmp" ? "" : "hidden"}>
+      <div class="section-head"><h2>Sound by sound</h2><span class="han">聲韻對照</span></div>
+      <div class="card cmp-card" id="cmp-table"></div>
+      <div id="cmp-recon"></div>
+    </section>
+
+    <div id="rd-list" ${shown === "list" ? "" : "hidden"}>
     ${shownRows.length ? `<section class="section"><div class="section-head"><h2>Spoken today</h2><span class="han">現代漢語方言</span><span class="spacer"></span><a class="muted tg-link" href="#/tones">陰平 … 陽入?</a><span class="muted" style="font-size:12.5px">${shownRows.length} varieties</span></div>
       <div class="card rows two">${shownRows.join("")}</div>
       ${shownRows.some((r) => r.includes("ⁿ")) ? `<p class="muted nasal-note">ⁿ marks a nasal vowel: say it through your nose, with no n sound at the end. Some spellings write it as a final n: Teochew <i>ian</i>, Changsha <i>lonn</i>.</p>` : ""}
@@ -542,13 +516,30 @@ async function charView(ch) {
   T.bindTree($("#rd-tree"), e);
   $$("#view-toggle button").forEach((b) => b.addEventListener("click", () => {
     settings.view = b.dataset.v; saveSettings();
-    const tree = settings.view === "tree";
     $$("#view-toggle button").forEach((x) => {
-      const on = (x.dataset.v === "tree") === tree;
+      const on = x === b;
       x.classList.toggle("on", on); x.setAttribute("aria-pressed", on);
     });
-    $("#rd-tree").hidden = !tree; $("#rd-list").hidden = tree;
+    for (const v of ["tree", "cmp", "list"]) $(`#rd-${v}`).hidden = v !== b.dataset.v;
+    if (b.dataset.v === "cmp") reconstructions();
   }));
+  // the tables load when Compare is first opened, on the Middle Chinese
+  // reading that Mandarin's first reading goes back to
+  async function reconstructions() {
+    const table = $("#cmp-table"), box = $("#cmp-recon");
+    if (!box || table.childElementCount) return;
+    table.innerHTML = `<div class="loading"><span class="spinner"></span>Loading…</div>`;
+    const corr = await D.corr();
+    const draw = (at) => {
+      table.innerHTML = C.compareHTML(e, ch, corr, at);
+      table.querySelectorAll("[data-mc]").forEach((b) => b.addEventListener("click", () => draw(+b.dataset.mc)));
+    };
+    draw(C.firstSource(e, corr));
+    const html = await C.reconHTML(e, ch).catch(() => "");
+    if (html && box.isConnected && !box.childElementCount)
+      box.innerHTML = `<div class="section-head" style="margin-top:22px"><h2>How scholars reconstruct it</h2><span class="han">中古擬音</span></div><div class="card cmp-card">${html}</div>`;
+  }
+  if (shown === "cmp") reconstructions();
   bindLazyFolds(ch);  charDictNotes(ch).catch(() => {});
 }
 
@@ -608,6 +599,7 @@ const nfc = (t) => (t || "").normalize("NFC").toLowerCase();
  *  Hokkien/Teochew take the literary (文讀) reading where one is marked, as
  *  classical poems are recited (and colloquial word readings are skipped). */
 function perChar(list, ents, colId, { literary = false, overrides = null, base = "" } = {}) {
+  if (colId === "Japanese On") return jaCells(list, ents, { overrides, base });
   const k = D.colIdx(colId);
   const lit = literary && MIN_LANGS.has(colId);
   const ctx = WORD_KEY[colId] && !lit ? wordReadings(list, ents, WORD_KEY[colId]) : [];
@@ -627,40 +619,106 @@ function perChar(list, ents, colId, { literary = false, overrides = null, base =
   });
 }
 
-/** Readings that depend on the word (長城 cháng chéng, 銀行 yín háng), over
- *  the words stored on each character's entry. Longest words are matched from
- *  the start and from the end; the split with fewer pieces wins, and the one
- *  from the end on a tie: 學科學 is 學 + 科學 (o̍h kho-ha̍k), not 學科 + 學. */
-function wordReadings(list, ents, key = "x") {
-  const n = list.length;
-  const word = (i, L) => {
-    const r = ents[i]?.[key]?.[list.slice(i, i + L).join("")];
-    const p = r ? r.split(" ") : null;
-    return p && p.length === L ? p : null;
-  };
+/** Split a line into the words `word(i, L)` knows (it returns a word's data,
+ *  or null): [[start, data, length]…]. Longest words are matched from the
+ *  start and from the end; the split with fewer pieces wins, and the one from
+ *  the end on a tie: 學科學 is 學 + 科學 (o̍h kho-ha̍k), not 學科 + 學. */
+function splitWords(n, word) {
   const fwd = [], bwd = [];
   for (let i = 0; i < n;) {
     let m = null;
-    for (let L = Math.min(8, n - i); L >= 2 && !m; L--) { const p = word(i, L); if (p) m = [i, p]; }
-    if (m) { fwd.push(m); i += m[1].length; } else i++;
+    for (let L = Math.min(8, n - i); L >= 2 && !m; L--) { const p = word(i, L); if (p) m = [i, p, L]; }
+    if (m) { fwd.push(m); i += m[2]; } else i++;
   }
   for (let j = n; j > 0;) {
     let m = null;
-    for (let L = Math.min(8, j); L >= 2 && !m; L--) { const p = word(j - L, L); if (p) m = [j - L, p]; }
+    for (let L = Math.min(8, j); L >= 2 && !m; L--) { const p = word(j - L, L); if (p) m = [j - L, p, L]; }
     if (m) { bwd.unshift(m); j = m[0]; } else j--;
   }
-  const pieces = (ws) => ws.length + n - ws.reduce((s, [, p]) => s + p.length, 0);
-  const out = new Array(n).fill(null);
-  for (const [i, p] of pieces(fwd) < pieces(bwd) ? fwd : bwd) p.forEach((s, k) => { out[i + k] = s; });
+  const pieces = (ws) => ws.length + n - ws.reduce((s, [, , L]) => s + L, 0);
+  return pieces(fwd) < pieces(bwd) ? fwd : bwd;
+}
+
+/** Readings that depend on the word (長城 cháng chéng, 銀行 yín háng), over
+ *  the words stored on each character's entry. */
+function wordReadings(list, ents, key = "x") {
+  const out = new Array(list.length).fill(null);
+  const words = splitWords(list.length, (i, L) => {
+    const p = ents[i]?.[key]?.[list.slice(i, i + L).join("")]?.split(" ");
+    return p && p.length === L ? p : null;
+  });
+  for (const [i, p] of words) p.forEach((s, k) => { out[i + k] = s; });
   return out;
 }
 
+/** A line as Japanese reads it. A set of kanji is read as a word (今日 きょう,
+ *  東京 とうきょう), so a word JMdict has is one cell with its own reading.
+ *  Text in Chinese spelling is matched through each character's kanji
+ *  spellings (學生 → 学生). A kanji in no such word shows its on'yomi and a
+ *  kun'yomi: which of them applies there isn't known. */
+function jaCells(list, ents, { overrides = null, base = "" } = {}) {
+  const spelled = (i, L) => {
+    let out = [""];
+    for (let k = i; k < i + L; k++) {
+      const next = [];
+      for (const pre of out) for (const c of [list[k], ...Array.from(ents[k]?.jf || "")]) if (next.length < 32) next.push(pre + c);
+      out = next;
+    }
+    return out;
+  };
+  const words = splitWords(list.length, (i, L) => {
+    const xj = ents[i]?.xj;
+    if (!xj) return null;
+    const w = spelled(i, L).find((x) => Object.hasOwn(xj, x));
+    return w ? { w, reads: xj[w].split(",") } : null;
+  });
+  const at = new Map(words.map(([i, d, L]) => [i, { ...d, L }]));
+  const cells = [];
+  for (let i = 0; i < list.length;) {
+    const m = at.get(i), ch = list[i], pos = `${base}${i}`;
+    if (m) {
+      cells.push({ ch: list.slice(i, i + m.L).join(""), r: { t: m.reads[0], e: "" }, han: true, pos, how: "word", known: true,
+        word: { spelling: m.w, also: m.reads.slice(1) } });
+      i += m.L;
+      continue;
+    }
+    const e = ents[i], rs = e?.v?.[D.colIdx("Japanese")] || [];
+    const on = rs.find((r) => isKata(r.t)), kun = e?.jt?.k?.[0] || rs.find((r) => !isKata(r.t))?.t || "";
+    let r = on ? { ...on } : kun ? { t: kun } : null;
+    const o = overrides?.get(pos);
+    if (o) r = { t: o };
+    cells.push({ ch, r, han: D.isHan(ch), pos, poly: !o && rs.length > 1, how: o ? "picked" : "", known: !!e,
+      kun: !o && on ? kun.replace(/[.\-]/g, "") : "", kana: true });
+    i++;
+  }
+  return cells;
+}
+
+/** What the Japanese line shows, when some kanji are in no word JMdict has. */
+function jaNote(cells) {
+  const han = cells.filter((c) => c.han), loose = han.filter((c) => !c.word);
+  const also = han.filter((c) => c.word?.also.length);
+  const parts = [];
+  if (also.length) parts.push(`Also read: ${also.map((c) => `<span class="han">${esc(c.word.spelling)}</span> ${esc(c.word.also.join("、"))}`).join("; ")}.`);
+  if (loose.length) {
+    const cs = `<span class="han">${esc([...new Set(loose.map((c) => c.ch))].join(" "))}</span>`;
+    parts.push(loose.length === han.length
+      ? `The Japanese dictionary (JMdict) doesn't have this as a word, so its reading isn't known here. Each kanji shows its own on'yomi (カタカナ) and kun'yomi (ひらがな). Names above all are often read with the kun'yomi, or in a way of their own.`
+      : `${cs}: not part of a word in the Japanese dictionary (JMdict), so shown with its own on'yomi (カタカナ) and kun'yomi (ひらがな).`);
+  }
+  return parts.length ? `<p class="min-note">${parts.join(" ")}</p>` : "";
+}
+
 const CLAUSE_END = /[，,、；;：:。！？!?]/;
-function rubyCell({ ch, r, han, pos, poly, known }) {
+function rubyCell({ ch, r, han, pos, poly, known, word, kun, kana }) {
+  // a Japanese word: one reading over all its kanji, each still tappable
+  if (word) return `<span class="ruby word"${word.also.length ? ` title="Also read ${esc(word.also.join("、"))}"` : ""}><span class="rt han${word.also.length ? " poly" : ""}">${esc(r.t)}</span><span class="rb">${D.chars(ch).map((c) =>
+    D.isHan(c) ? `<button class="wk" data-ch="${esc(c)}">${esc(c)}</button>` : esc(c)).join("")}</span><span class="en">${esc(jaRoman(r.t))}</span></span>`;
   if (!han) return `<span class="ruby punct"><span class="rt">&nbsp;</span><span class="rb">${esc(ch)}</span></span>`;
   const rt = r ? `<span class="rt${r.m ? " ml" : ""}${poly ? " poly" : ""}">${esc(r.t)}</span>`
     : `<span class="rt none">—</span>`;
-  const en = r?.e ? `<span class="en">≈ ${esc(r.e)}</span>` : "";
+  const en = kana && r ? `<span class="en">${esc(jaRoman(r.t))}${kun ? ` · 訓 ${esc(kun)}` : ""}</span>`
+    : r?.e ? `<span class="en">≈ ${esc(r.e)}</span>` : "";
   const tip = !r ? (known ? "No reading recorded in this variety" : "This character isn't in the dictionary yet")
     : poly ? "This character has other readings here: tap to choose" : "";
   return `<button class="ruby" data-ch="${esc(ch)}"${pos != null ? ` data-pos="${esc(pos)}"` : ""}${tip ? ` title="${esc(tip)}"` : ""}>${rt}<span class="rb">${esc(ch)}</span>${en}</button>`;
@@ -692,6 +750,9 @@ function lineAudio(colId, cells, text) {
     const t = han.map((c) => c.r?.t).filter(Boolean).join(" ");
     return t ? ttsBtn(t, tts, { label: `Play in ${langName(colId)}` }) : "";
   }
+  // Japanese: only when every kanji is in a word whose reading is known
+  if (colId === "Japanese On")
+    return han.length && han.every((c) => c.word) ? ttsBtn(cells.map((c) => (c.word ? c.r.t : c.ch)).join(""), "ja-JP", { label: "Play in Japanese" }) : "";
   if (MIN_LANGS.has(colId)) {
     // one syllable at a time, citation tone: no tone sandhi (see MIN_NOTE)
     const urls = han.map((c) => A.keyUrl(c.r?.a)).filter(Boolean);
@@ -715,12 +776,12 @@ async function phraseView(text) {
     const cells = perChar(list, ents, id);
     if (!cells.some((c) => c.r)) return "";
     const c = COL(id);
-    const notes = ["Korean (Hangul)", "Vietnamese", "Japanese On"].includes(id) ? `<div class="xnotes"></div>` : "";
-    return `<div class="lang-line" data-col="${esc(id)}"><div class="head"><b>${esc(langName(id))}</b><span class="native">${esc(c?.native || "")}</span><span class="spacer"></span>${lineAudio(id, cells, text)}</div>${rubyLine(cells)}${notes}${MIN_LANGS.has(id) && list.length > 1 ? MIN_NOTE : ""}</div>`;
+    const notes = (id === "Japanese On" ? jaNote(cells) : "") + (["Korean (Hangul)", "Vietnamese", "Japanese On"].includes(id) ? `<div class="xnotes"></div>` : "");
+    return `<div class="lang-line" data-col="${esc(id)}"><div class="head"><b>${esc(langName(id))}</b><span class="native">${esc(id === "Japanese On" ? "日本語" : c?.native || "")}</span><span class="spacer"></span>${lineAudio(id, cells, text)}</div>${rubyLine(cells)}${notes}${MIN_LANGS.has(id) && list.length > 1 ? MIN_NOTE : ""}</div>`;
   }).join("");
   view.innerHTML = `<article class="fade-in">
     <div class="phrase-hero">${list.map((ch) => D.isHan(ch) ? `<a href="#/c/${enc(ch)}" class="han">${esc(ch)}</a>` : `<span class="han" style="font-size:40px;color:var(--muted)">${esc(ch)}</span>`).join("")}</div>
-    <p class="page-sub">Tap any character for its full page. Mandarin, Cantonese and Hokkien use the word's own reading where the dictionary has the word; <span class="poly-key">dotted</span> readings are a guess among several.</p>
+    <p class="page-sub">Tap any character for its full page. Mandarin, Cantonese, Hokkien, Teochew and Japanese use the word's own reading where the dictionary has the word; <span class="poly-key">dotted</span> readings are a guess among several.</p>
     <div class="card">${blocks || `<div class="empty">No readings found.</div>`}</div>
     ${list.length > 6 ? `<p style="margin-top:14px"><a class="btn" href="#/read" id="open-reader">${ICON.book}<span>Open in the reader</span></a></p>` : ""}
     ${footer()}
@@ -744,6 +805,17 @@ async function dictWords(q, lang, keep, max = 3) {
   return out;
 }
 
+/** Words written `han` in a language's dictionary: spelled exactly so, or, if
+ *  there are none, in that language's spelling of the characters (審查 → 審査).
+ *  formsOf: a summary's written forms. */
+async function dictWordsWritten(han, lang, formsOf, max = 3) {
+  const all = await dictWords(han, lang, () => true, 30);
+  const own = X.spellings(han, lang);
+  const pick = (ok) => all.filter(({ s }) => formsOf(s).some(ok)).slice(0, max);
+  const exact = pick((f) => f === han);
+  return exact.length ? exact : pick((f) => own.includes(f));
+}
+
 const dictNoteHTML = (words) => words.map(({ ref, s }) => {
   const han = hanOf(s);
   if (ref.startsWith("ja")) {                                  // 学生 がくせい gakusei · student
@@ -759,16 +831,13 @@ const dictNoteHTML = (words) => words.map(({ ref, s }) => {
 async function phraseDictNotes(text) {
   const trad = D.chars(text.trim()).map(D.toTrad).join("");
   if (D.chars(trad).length < 2 || !D.chars(trad).every(D.isHan)) return;
-  // Japanese writes 學生 as 学生: match the kanji spellings too (the
-  // dictionary's kanji table loads with it)
+  // each language has its own spelling of some characters (學生 is 学生 in
+  // Japanese, 審查 is 審査 in Korean): match those too
   if (!(await dictReady())) return;
-  const jaForms = new Set([trad, ...X.variants(trad, X.meta()?.kj || {})]);
   for (const [lang, id] of [["ko", "Korean (Hangul)"], ["vi", "Vietnamese"], ["ja", "Japanese On"]]) {
     const box = view.querySelector(`.lang-line[data-col="${CSS.escape(id)}"] .xnotes`);
     if (!box) continue;
-    const words = lang === "ja"
-      ? await dictWords(trad, "ja", (s) => jaForms.has(s[0]))
-      : await dictWords(trad, lang, (s) => hanOf(s).includes(trad));
+    const words = await dictWordsWritten(trad, lang, (s) => (lang === "ja" ? [s[0]] : hanOf(s)));
     if (words.length) box.innerHTML = dictNoteHTML(words);
     // Japanese: play the word as Japanese says it (がくせい), not kanji by kanji
     const kana = lang === "ja" && (words[0]?.s[1] || "").split(" · ")[0];
@@ -784,7 +853,7 @@ async function charDictNotes(ch) {
   for (const [lang, label] of [["ko", "Korean"], ["vi", "Vietnamese"]]) {
     const box = view.querySelector(`.xnotes[data-lang="${lang}"]`);
     if (!box) continue;
-    const words = await dictWords(t, lang, (s) => s[0] !== t && hanOf(s).includes(t));
+    const words = await dictWordsWritten(t, lang, (s) => (s[0] === t ? [] : hanOf(s)));
     // the character's own Vietnamese entry: its Nôm readings (家 → nhà)
     let nom = "";
     if (lang === "vi") {
@@ -853,7 +922,7 @@ async function peek(ch, pos = null) {
   sheet.hidden = bd.hidden = false;
   const e = await D.entry(ch);
   if (!e) { sheet.innerHTML = `<div class="grab"></div><div class="empty">No data for ${esc(ch)}</div>`; return; }
-  const ids = ["Mandarin", "Cantonese", "Hokkien", "Teochew", "Hakka", "Wu", "Korean (Hangul)", "Vietnamese", "Japanese On"];
+  const ids = ["Mandarin", "Cantonese", "Hokkien", "Teochew", "Hakka", "Wu", "Korean (Hangul)", "Vietnamese", "Japanese"];
   const rows = ids.map((id) => {
     const r = D.first(e, id);
     if (!r) return "";
@@ -863,7 +932,7 @@ async function peek(ch, pos = null) {
   // on the Read page: let the reader pick which reading this character has here
   let choose = "";
   if (pos != null && readerCtx) {
-    const rs = e.v?.[D.colIdx(readerCtx.lang)] || [];
+    const rs = e.v?.[D.colIdx(readerCtx.lang === "Japanese On" ? "Japanese" : readerCtx.lang)] || [];
     const curT = readerCtx.out.querySelector(`button.ruby[data-pos="${CSS.escape(pos)}"] .rt`)?.textContent;
     if (rs.length > 1) {
       choose = `<div class="peek-choose"><div class="eyebrow">Reading here in ${esc(langName(readerCtx.lang))}</div><div class="chips">${rs.map((r) =>
@@ -882,9 +951,10 @@ function closeSheet() { $("#sheet").hidden = true; $("#sheet-backdrop").hidden =
 $("#sheet-backdrop").addEventListener("click", closeSheet);
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeSheet(); });
 document.addEventListener("click", (ev) => {
-  const r = ev.target.closest("button.ruby[data-ch]");
+  const r = ev.target.closest("button.ruby[data-ch], button.wk[data-ch]");
   if (!r) return;
-  if (r.closest(".recite, .recite-chars") && !r.classList.contains("peek")) { r.classList.add("peek"); return; }
+  const cell = r.closest(".ruby");
+  if (r.closest(".recite, .recite-chars") && !cell.classList.contains("peek")) { cell.classList.add("peek"); return; }
   peek(r.dataset.ch, readerCtx?.out?.contains(r) ? r.dataset.pos : null);
 });
 
@@ -933,9 +1003,10 @@ function pickReading(pos, t) {
   const btn = ctx.out.querySelector(`button.ruby[data-pos="${CSS.escape(pos)}"]`);
   if (!btn) return;
   const e = ctx.E[btn.dataset.ch];
-  const rs = e?.v?.[D.colIdx(ctx.lang)] || [];
+  const kana = ctx.lang === "Japanese On";
+  const rs = e?.v?.[D.colIdx(kana ? "Japanese" : ctx.lang)] || [];
   const r = rs.find((x) => x.t === t) || { t };
-  btn.outerHTML = rubyCell({ ch: btn.dataset.ch, r, han: true, pos, poly: false, known: !!e });
+  btn.outerHTML = rubyCell({ ch: btn.dataset.ch, r, han: true, pos, poly: false, known: !!e, kana });
 }
 
 async function readView(fromUrl = "") {
@@ -1121,7 +1192,7 @@ async function savedView() {
     <section class="section"><div class="section-head"><h2>About</h2></div>
     <div class="card pad note">
       <p style="margin-top:0"><b>漢字音庫</b> brings together the pronunciations of ${D.meta().chars.toLocaleString()} Chinese characters across ${langs.length} Sinitic varieties, ${Object.keys(D.cols().reduce((a, c) => (c.section === "local" ? (a[c.id] = 1, a) : a), {})).length} local dialect points, Middle and Old Chinese, and Japanese, Korean and Vietnamese.</p>
-      <p>Readings come from Unihan, Wiktionary, kaikki.org, MCPDict (漢字音典), Baxter–Sagart, ytenx and qieyun-data. Readings marked <span class="badge-ml">ML</span> are predicted by a model, not attested. Hokkien readings are Taiwanese and Teochew readings are Swatow (Shantou), from Wiktionary's place-tagged readings, with dialect surveys for characters it lacks. Teochew audio is from <a href="https://www.mogher.com" target="_blank" rel="noopener">mogher.com</a>, recorded by a Chaozhou-city speaker, so a few vowels differ from Swatow (Chaozhou -iêng / -uêng for Swatow -iang / -uang). Taiwanese Hokkien audio is ithuan.tw's <a href="https://ithuan.tw" target="_blank" rel="noopener">SuiSiann</a> voice. Both play one syllable at a time in citation tone: tone sandhi isn't applied. Mandarin syllables are recorded by Chen Wang (<a href="https://github.com/hugolpz/audio-cmn" target="_blank" rel="noopener">audio-cmn</a>, CC BY-SA). Vietnamese syllables are recorded by a Hanoi speaker on Lingua Libre (CC0), available for about one reading in five. Other voices are your device's own (<a href="https://github.com/zzz9269/hanzi-sound-library/blob/main/web/audio/CREDITS.md" target="_blank" rel="noopener">audio credits</a>).</p>
+      <p>Readings come from Unihan, Wiktionary, kaikki.org, MCPDict (漢字音典), Baxter–Sagart, ytenx and qieyun-data. Japanese word readings come from JMdict (CC BY-SA). Readings marked <span class="badge-ml">ML</span> are predicted by a model, not attested. Hokkien readings are Taiwanese and Teochew readings are Swatow (Shantou), from Wiktionary's place-tagged readings, with dialect surveys for characters it lacks. Teochew audio is from <a href="https://www.mogher.com" target="_blank" rel="noopener">mogher.com</a>, recorded by a Chaozhou-city speaker, so a few vowels differ from Swatow (Chaozhou -iêng / -uêng for Swatow -iang / -uang). Taiwanese Hokkien audio is ithuan.tw's <a href="https://ithuan.tw" target="_blank" rel="noopener">SuiSiann</a> voice. Both play one syllable at a time in citation tone: tone sandhi isn't applied. Mandarin syllables are recorded by Chen Wang (<a href="https://github.com/hugolpz/audio-cmn" target="_blank" rel="noopener">audio-cmn</a>, CC BY-SA). Vietnamese syllables are recorded by a Hanoi speaker on Lingua Libre (CC0), available for about one reading in five. Other voices are your device's own (<a href="https://github.com/zzz9269/hanzi-sound-library/blob/main/web/audio/CREDITS.md" target="_blank" rel="noopener">audio credits</a>).</p>
       <p style="margin-bottom:0">Data built ${esc(D.meta().built)} · <a href="https://github.com/zzz9269/hanzi-sound-library" target="_blank" rel="noopener">Source code and data credits</a></p>
     </div></section>
   </div>`;
@@ -1212,6 +1283,7 @@ function homeView() {
         <a class="tile" href="#/s/water"><span class="han">英</span><b>Search English</b><span>Find characters by meaning</span></a>
         <a class="tile" href="#/saved"><span class="han">藏</span><b>Saved</b><span>Your characters and settings</span></a>
         <a class="tile wide" href="#/tones"><span class="han">聲</span><b>Tones: 平上去入 and 陰陽</b><span>Why one character's tone differs in every variety</span></a>
+        <a class="tile wide" href="#/sounds"><span class="han">韻</span><b>Sound correspondences</b><span>What each Middle Chinese sound became in Japanese, Korean, Cantonese…</span></a>
       </div>
     </div>
     ${r.length ? `<section class="section"><div class="section-head"><h2>Recently viewed</h2></div><div class="chips">${r.map((c) => `<a class="char-chip" href="#/c/${enc(c)}">${esc(c)}</a>`).join("")}</div></section>`
@@ -1271,6 +1343,37 @@ function toneTable(es, cols, { ipa = [], play = {}, first = "" } = {}) {
   return `<div class="tg-wrap"><table class="tg"><thead><tr><th>${esc(first)}</th>${head}</tr></thead><tbody>${es.map((e) =>
     e ? `<tr><th><a class="han" href="#/c/${enc(e.ch)}">${esc(e.ch)}</a></th>${cols.map((c) =>
       toneCell(e, c, { ipa: ipa.includes(c), play: play[c] || "" })).join("")}</tr>` : "").join("")}</tbody></table></div>`;
+}
+
+/** #/sounds/<variety>/<ini|rime>: what each Middle Chinese initial and rhyme
+ *  became there, with counts and examples from the app's readings. */
+async function soundsView(lang = "kanon", kind = "ini") {
+  document.title = "Sound correspondences · 漢字音庫";
+  if (!C.SOUND_LANGS[lang]) lang = "kanon";
+  if (kind !== "rime") kind = "ini";
+  view.innerHTML = `<div class="loading"><span class="spinner"></span>Loading…</div>`;
+  const corr = await D.corr();
+  view.innerHTML = `<div class="fade-in">
+    <h1 class="page-title">Sound correspondences</h1>
+    <p class="page-sub">Take a Middle Chinese sound and see what it regularly became. The counts come from this app's readings, so each one can be checked by tapping its characters.</p>
+    <div class="toolbar"><select class="select" id="sn-lang" aria-label="Variety">${Object.entries(C.SOUND_LANGS).map(([k, v]) => `<option value="${k}"${k === lang ? " selected" : ""}>${esc(v)}</option>`).join("")}</select>
+      <div class="seg" id="sn-kind"><button data-k="ini">Initials</button><button data-k="rime">Rhymes</button></div>
+      <input class="input" id="sn-q" type="search" aria-label="Filter" autocapitalize="off" autocomplete="off" style="max-width:260px"></div>
+    <div class="card snd-list" id="sn-out"></div>
+    <p class="cmp-key">Only clear cases count: characters with one Middle Chinese reading and one reading in the variety. Middle Chinese values are Baxter's, in IPA. A rhyme's name gives its lips (開 plain, 合 rounded), its division (一 to 四; 三A, 三B and 三C are the kinds of 三) and the rhyme; 入 marks its entering-tone (-p -t -k) half. Outcomes under 5% are left off the closed rows.</p>
+    ${footer()}
+  </div>`;
+  const q = $("#sn-q");
+  const draw = () => {
+    $$("#sn-kind button").forEach((b) => { b.classList.toggle("on", b.dataset.k === kind); b.setAttribute("aria-pressed", b.dataset.k === kind); });
+    q.placeholder = kind === "ini" ? "Filter: ŋ, b, 泥…" : "Filter: -ŋ, an, 陽…";
+    $("#sn-out").innerHTML = C.soundsHTML(corr, lang, kind, q.value);
+    history.replaceState(null, "", `#/sounds/${lang}/${kind}`);
+  };
+  $("#sn-lang").addEventListener("change", (ev) => { lang = ev.target.value; draw(); });
+  $$("#sn-kind button").forEach((b) => b.addEventListener("click", () => { kind = b.dataset.k; q.value = ""; draw(); }));
+  q.addEventListener("input", draw);
+  draw();
 }
 
 async function tonesView() {
@@ -1726,6 +1829,7 @@ async function route() {
     else if (kind === "poems") { setTab("poems"); qbox.value = ""; await poemsView(arg); }
     else if (kind === "poem" && arg) { setTab("poems"); qbox.value = ""; await poemView(arg); }
     else if (kind === "tones") { setTab(""); qbox.value = ""; await tonesView(); }
+    else if (kind === "sounds") { setTab(""); qbox.value = ""; await soundsView(rest[0], rest[1]); }
     else if (kind === "saved") { setTab("saved"); qbox.value = ""; await savedView(); }
     else if (kind === "dict") { setTab("dict"); qbox.value = ""; await dictView(arg); }
     else if (kind === "w" && arg) { setTab("dict"); qbox.value = ""; await wordView(arg); }

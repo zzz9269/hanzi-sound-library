@@ -1,6 +1,6 @@
 # Sound evolution & chronology
 
-Each character page in the web app has a **Readings | Family tree** switch.
+Each character page in the web app has a **Readings | Family tree | Compare** switch.
 The **Family tree** shows how *one* character's pronunciation descended from
 Old Chinese (far left) to every modern variety (far right), with each branch
 hanging where it split off. **Tap any box** to see what that stage or variety
@@ -41,7 +41,7 @@ Old Chinese 上古漢語  (Zhou, reconstructions target ~1000 BCE)
           ├─ Northern Chinese ── Mandarin (via Early Mandarin, 中原音韻 1324) · Jin
           ├─ Wu · Hui · Xiang · Cantonese
           ├─ Hakka–Gan ── Gan · Hakka
-          ├┄ Southern Min literary layer 文讀 (borrowed, dotted line)
+          ├┄ Southern Min literary layer 文讀 (borrowed, dashed line)
           └┄ borrowed OUT, not descended (dashed):
                Sino-Japanese on'yomi   go-on 5–6th c. · kan-on 7–9th c.
                Sino-Korean             c. 8–10th c.
@@ -52,7 +52,7 @@ Things that make this tree "non-obvious":
 
 1. **Min split early.** Min preserves distinctions from *before* Middle Chinese
    (知 read as t-, no f-), so it does not descend from the Qieyun. Its *literary*
-   readings were later borrowed from the Tang–Song standard (the dotted line),
+   readings were later borrowed from the Tang–Song standard (the dashed line),
    while its *colloquial* layer is inherited, which is why Min characters often
    have two very different readings (白讀 vs 文讀).
 2. **Late Middle Chinese innovations are shared by everyone else.** For example
@@ -114,8 +114,21 @@ words**, not Chinese-derived, so they have no place on a *sound-evolution* tree:
 * Left → right is **time**. Each box shows the variety, its reading(s) and, for
   stages, the era. 白 / 文 mark vernacular and literary readings; **ML** marks a
   machine-predicted reading.
-* **Solid** lines = direct descent; **dashed** = borrowing into another
-  language; **dotted** = the Southern Min literary layer.
+* **Solid** lines = direct descent; **dashed** = borrowed, including the
+  Southern Min literary layer; **dotted** = a grouping scholars dispute (Hui,
+  Hakka–Gan).
+* Japanese has a box per layer: go-on, kan-on, tō-on and kan'yō-on are separate
+  borrowings side by side, never stages of one another.
+* Tap a **box or a line** for what changed for this character, why, how regular
+  that is (counted from the app's own readings, among characters in the same
+  setting), and the works cited. Page references are the ones Wikipedia gives;
+  a change without one says "standard account".
+* Tap a **period** at the top to pick out what existed then.
+* **Compare** takes each reading apart (initial, medial, vowel, coda, tone)
+  beside its Middle Chinese source, and lists nine reconstructions by seven scholars.
+  A character with several Middle Chinese readings has a button for each.
+* **Sound correspondences** (`#/sounds`, linked from the home page) lists what
+  every Middle Chinese initial and rhyme became in eight varieties.
 * Colours: red = Old Chinese, amber = Middle Chinese, **jade = Min** (the early
   branch), blue = Northern (Mandarin/Jin), grey = other branches, purple = the
   Sino-Xenic loans.
