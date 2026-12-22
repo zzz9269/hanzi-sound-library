@@ -598,8 +598,8 @@ const nfc = (t) => (t || "").normalize("NFC").toLowerCase();
  *  character whose reading was a guess among several. With `literary`,
  *  Hokkien/Teochew take the literary (文讀) reading where one is marked, as
  *  classical poems are recited (and colloquial word readings are skipped). */
-function perChar(list, ents, colId, { literary = false, overrides = null, base = "" } = {}) {
-  if (colId === "Japanese On") return jaCells(list, ents, { overrides, base });
+function perChar(list, ents, colId, { literary = false, overrides = null, base = "", names = null } = {}) {
+  if (colId === "Japanese On") return jaCells(list, ents, { overrides, base, names });
   const k = D.colIdx(colId);
   const lit = literary && MIN_LANGS.has(colId);
   const ctx = WORD_KEY[colId] && !lit ? wordReadings(list, ents, WORD_KEY[colId]) : [];
@@ -651,12 +651,21 @@ function wordReadings(list, ents, key = "x") {
   return out;
 }
 
+// said one way after a name: 札幌駅 さっぽろえき
+const NAME_TAIL = { 駅: "えき", 市: "し", 区: "く", 県: "けん", 氏: "し", 様: "さま" };
+const JA_NAME_MAX = 8;      // longer text without kana is Chinese, not a name
+/** Whether to look for Japanese names in this text. */
+const mayHaveNames = (list) => list.length <= JA_NAME_MAX || list.some((c) => /[ぁ-ヿ]/.test(c));
+
 /** A line as Japanese reads it. A set of kanji is read as a word (今日 きょう,
  *  東京 とうきょう), so a word JMdict has is one cell with its own reading.
  *  Text in Chinese spelling is matched through each character's kanji
- *  spellings (學生 → 学生). A kanji in no such word shows its on'yomi and a
- *  kun'yomi: which of them applies there isn't known. */
-function jaCells(list, ents, { overrides = null, base = "" } = {}) {
+ *  spellings (學生 → 学生). `names` (D.jaNames) adds place names, surnames and
+ *  people (藻岩 もいわ). Text without kana may be Chinese, so there names count
+ *  only when words and names together account for every kanji. A kanji in
+ *  neither shows its on'yomi and a kun'yomi: which applies isn't known. */
+function jaCells(list, ents, { overrides = null, base = "", names = null } = {}) {
+  const n = list.length;
   const spelled = (i, L) => {
     let out = [""];
     for (let k = i; k < i + L; k++) {
@@ -666,45 +675,120 @@ function jaCells(list, ents, { overrides = null, base = "" } = {}) {
     }
     return out;
   };
-  const words = splitWords(list.length, (i, L) => {
+  const word = (i, L) => {
     const xj = ents[i]?.xj;
     if (!xj) return null;
     const w = spelled(i, L).find((x) => Object.hasOwn(xj, x));
     return w ? { w, reads: xj[w].split(",") } : null;
-  });
+  };
+  const name = (i, L) => {
+    if (!names || !D.isHan(list[i])) return null;
+    for (const w of spelled(i, L)) {
+      const r = names(w), t = r.replace(/^[=?!]+/, "");
+      if (t) return { w, reads: t.split(","), name: true, unclear: r.includes("?"), first: r.includes("!") };
+    }
+    return null;
+  };
+  // a run of kanji that is a person, or a name with a title or 駅, 市…:
+  // 鈴木 + 一郎, 佐藤 + 氏. Looked for before anything else, as a listed name
+  // can end in the middle (鈴木一)
+  const surname = (i, L) => {
+    const w = spelled(i, L).find((x) => names(x).startsWith("="));
+    return w ? (names(w).length > 1 ? name(i, L) : word(i, L)) : null;
+  };
+  const given = (i, L) => {
+    const w = spelled(i, L).find((x) => names("*" + x));
+    return w ? { w, reads: names("*" + w).replace("?", "").split(","), name: true, unclear: names("*" + w).includes("?") } : null;
+  };
+  const person = (a, b) => {
+    if (word(a, b - a) || name(a, b - a)) return [];
+    const c = spelled(b - 1, 1).find((x) => NAME_TAIL[x]), tail = c ? [[b - 1, { w: c, reads: [NAME_TAIL[c]] }, 1]] : [];
+    for (const end of c ? [b, b - 1] : [b]) {
+      const rest = end < b ? tail : [];
+      const alone = rest.length && end - a > 1 && (name(a, end - a) || surname(a, end - a));
+      if (alone) return [[a, alone, end - a], ...rest];
+      for (const L of [3, 2]) {
+        const left = end - a - L, s = left > 0 && left < 4 && surname(a, L), g = s && given(a + L, left);
+        if (g) return [[a, s, L], [a + L, g, left], ...rest];
+      }
+    }
+    return [];
+  };
+  const full = (ws) => list.every((c, i) => !D.isHan(c) || ws.some(([s, , L]) => i >= s && i < s + L));
+  let words = splitWords(n, word);
+  if (names) {
+    const known = [];
+    for (let a = 0; a < n; a++) {
+      let b = a;
+      while (b < n && D.isHan(list[b])) b++;
+      if (b - a > 2) known.push(...person(a, b));
+      a = Math.max(a, b);
+    }
+    const withKnown = (ws) => [...ws.filter(([i, , L]) => !known.some(([s, , l]) => i < s + l && s < i + L)), ...known].sort((x, y) => x[0] - y[0]);
+    if (known.length || !full(words)) {
+      let ws = withKnown(words);
+      if (!full(ws)) ws = withKnown(splitWords(n, (i, L) => word(i, L) || name(i, L)));
+      if (full(ws) || list.some((c) => /[ぁ-ヿ]/.test(c))) words = ws;
+    }
+    // the whole of it is one name (高田馬場 たかだのばば, not 高田 + 馬場)
+    const whole = words.length > 1 && n <= JA_NAME_MAX && name(0, n);
+    if (whole && !whole.unclear) words = [[0, whole, n]];
+    // both an ordinary word and a name: 平野 へいや, as a name ひらの
+    words = words.map(([i, d, L]) => {
+      const m = !d.name && L > 1 ? name(i, L) : null;
+      if (!m) return [i, d, L];
+      if (m.first && !m.unclear) return [i, { ...m, reads: [...new Set([...m.reads, ...d.reads])] }, L];
+      const other = m.reads.filter((r) => !d.reads.includes(r));
+      return [i, other.length ? { ...d, asName: other } : d, L];
+    });
+  }
   const at = new Map(words.map(([i, d, L]) => [i, { ...d, L }]));
   const cells = [];
   for (let i = 0; i < list.length;) {
     const m = at.get(i), ch = list[i], pos = `${base}${i}`;
     if (m) {
-      cells.push({ ch: list.slice(i, i + m.L).join(""), r: { t: m.reads[0], e: "" }, han: true, pos, how: "word", known: true,
-        word: { spelling: m.w, also: m.reads.slice(1) } });
+      const k = m.unclear ? 2 : 1;                            // no usual reading: show two
+      cells.push({ ch: list.slice(i, i + m.L).join(""), r: { t: m.reads.slice(0, k).join("／"), e: "" }, han: true, pos, how: "word", known: true,
+        word: { spelling: m.w, also: m.reads.slice(k), name: m.name, unclear: m.unclear, asName: m.asName, looked: !!names } });
       i += m.L;
       continue;
     }
     const e = ents[i], rs = e?.v?.[D.colIdx("Japanese")] || [];
-    const on = rs.find((r) => isKata(r.t)), kun = e?.jt?.k?.[0] || rs.find((r) => !isKata(r.t))?.t || "";
+    // the kun'yomi: the first one on the character's own list, which is in
+    // order of use (見 みる), that Wiktionary also has; its list is alphabetical
+    const on = rs.find((r) => isKata(r.t)), kuns = rs.filter((r) => !isKata(r.t)).map((r) => r.t), att = e?.jt?.k;
+    const kun = (att && (kuns.find((k) => att.includes(k)) || att[0])) || kuns[0] || "";
     let r = on ? { ...on } : kun ? { t: kun } : null;
     const o = overrides?.get(pos);
     if (o) r = { t: o };
     cells.push({ ch, r, han: D.isHan(ch), pos, poly: !o && rs.length > 1, how: o ? "picked" : "", known: !!e,
-      kun: !o && on ? kun.replace(/[.\-]/g, "") : "", kana: true });
+      kun: !o && on ? kun.replace(/[.\-]/g, "") : "", kana: true, looked: !!names });
     i++;
   }
   return cells;
 }
 
-/** What the Japanese line shows, when some kanji are in no word JMdict has. */
+/** What the Japanese line shows: names, other readings, and kanji that are in
+ *  no word or name the dictionaries have. */
 function jaNote(cells) {
   const han = cells.filter((c) => c.han), loose = han.filter((c) => !c.word);
   const also = han.filter((c) => c.word?.also.length);
   const parts = [];
+  const J = (t) => `<span class="han">${esc(t)}</span>`;
+  const uniq = (cs) => [...new Map(cs.map((c) => [c.word.spelling, c])).values()];
+  const named = uniq(han.filter((c) => c.word?.name)), sure = named.filter((c) => !c.word.unclear), unsure = named.filter((c) => c.word.unclear);
+  if (sure.length) parts.push(`${sure.map((c) => J(c.word.spelling)).join(", ")}: read as ${sure.length > 1 ? "names" : "a name"}, from the Japanese names dictionary (JMnedict).`);
+  if (unsure.length) parts.push(`${unsure.map((c) => `${J(c.word.spelling)} is a name read ${esc(c.r.t.split("／").join(" or "))}`).join("; ")}. Which one depends on the place or family.`);
   if (also.length) parts.push(`Also read: ${also.map((c) => `<span class="han">${esc(c.word.spelling)}</span> ${esc(c.word.also.join("、"))}`).join("; ")}.`);
+  const asName = uniq(han.filter((c) => c.word?.asName));
+  if (asName.length) parts.push(`As a name: ${asName.map((c) => `${J(c.word.spelling)} ${esc(c.word.asName.join("、"))}`).join("; ")}.`);
   if (loose.length) {
+    const dict = loose[0].looked ? "The Japanese dictionaries here (JMdict, and JMnedict for names) don't" : "The Japanese dictionary (JMdict) doesn't";
+    const ending = cells.some((c, i) => c.han && !c.word && /[ぁ-ゖ]/.test(cells[i + 1]?.ch || ""));
     const cs = `<span class="han">${esc([...new Set(loose.map((c) => c.ch))].join(" "))}</span>`;
     parts.push(loose.length === han.length
-      ? `The Japanese dictionary (JMdict) doesn't have this as a word, so its reading isn't known here. Each kanji shows its own on'yomi (カタカナ) and kun'yomi (ひらがな). Names above all are often read with the kun'yomi, or in a way of their own.`
-      : `${cs}: not part of a word in the Japanese dictionary (JMdict), so shown with its own on'yomi (カタカナ) and kun'yomi (ひらがな).`);
+      ? `${dict} have this as a word, so its reading isn't known here. Each kanji shows its own on'yomi (カタカナ) and kun'yomi (ひらがな). Names above all are often read with the kun'yomi, or in a way of their own.`
+      : `${cs}: not part of a word ${loose[0].looked ? "or name in the Japanese dictionaries here" : "in the Japanese dictionary (JMdict)"}, so shown with its own on'yomi (カタカナ) and kun'yomi (ひらがな).${ending ? " Verbs and adjectives are only found here in their dictionary form (住む, not 住んで)." : ""}`);
   }
   return parts.length ? `<p class="min-note">${parts.join(" ")}</p>` : "";
 }
@@ -752,7 +836,7 @@ function lineAudio(colId, cells, text) {
   }
   // Japanese: only when every kanji is in a word whose reading is known
   if (colId === "Japanese On")
-    return han.length && han.every((c) => c.word) ? ttsBtn(cells.map((c) => (c.word ? c.r.t : c.ch)).join(""), "ja-JP", { label: "Play in Japanese" }) : "";
+    return han.length && han.every((c) => c.word && !c.word.unclear) ? ttsBtn(cells.map((c) => (c.word ? c.r.t : c.ch)).join(""), "ja-JP", { label: "Play in Japanese" }) : "";
   if (MIN_LANGS.has(colId)) {
     // one syllable at a time, citation tone: no tone sandhi (see MIN_NOTE)
     const urls = han.map((c) => A.keyUrl(c.r?.a)).filter(Boolean);
@@ -768,12 +852,13 @@ async function phraseView(text) {
   const list = D.chars(text.trim()).slice(0, 80);
   view.innerHTML = `<div class="loading"><span class="spinner"></span>Looking up ${esc(text)}…</div>`;
   const ents = await D.entries(list);
+  const names = mayHaveNames(list) ? await D.jaNames(list, ents).catch(() => null) : null;
   document.title = `${text} · 漢字音庫`;
   const hidden = new Set(settings.hidden);
   const langs = [...SINITIC().map((c) => c.id).filter((id) => !hidden.has(id)),
                  "Korean (Hangul)", "Vietnamese", "Japanese On", "Middle Chinese (Baxter)"];
   const blocks = langs.map((id) => {
-    const cells = perChar(list, ents, id);
+    const cells = perChar(list, ents, id, { names });
     if (!cells.some((c) => c.r)) return "";
     const c = COL(id);
     const notes = (id === "Japanese On" ? jaNote(cells) : "") + (["Korean (Hangul)", "Vietnamese", "Japanese On"].includes(id) ? `<div class="xnotes"></div>` : "");
@@ -973,10 +1058,11 @@ async function renderReading(text, lang, out, { big = false, literary = false } 
   out.innerHTML = `<div class="loading"><span class="spinner"></span>Reading ${all.length} characters…</div>`;
   const ents = await D.entries(all);
   const E = Object.fromEntries(all.map((c, i) => [c, ents[i]]));
+  const names = lang === "Japanese On" && mayHaveNames(D.chars(text.trim())) ? await D.jaNames(all, ents).catch(() => null) : null;
   const ctx = readerCtx = { lang, overrides: new Map(), E, literary, out };
   const sentenceHTML = (s, si) => {
     const list = D.chars(s);
-    const cells = perChar(list, list.map((c) => E[c] || null), lang, { literary, overrides: ctx.overrides, base: `${si}:` });
+    const cells = perChar(list, list.map((c) => E[c] || null), lang, { literary, overrides: ctx.overrides, base: `${si}:`, names });
     return `<div class="sentence"><div class="${big ? "big-ruby" : ""}">${rubyLine(cells, { clauses: big })}</div><div>${lineAudio(lang, cells, s)}</div></div>`;
   };
   const note = !MIN_LANGS.has(lang) ? ""
@@ -1192,7 +1278,7 @@ async function savedView() {
     <section class="section"><div class="section-head"><h2>About</h2></div>
     <div class="card pad note">
       <p style="margin-top:0"><b>漢字音庫</b> brings together the pronunciations of ${D.meta().chars.toLocaleString()} Chinese characters across ${langs.length} Sinitic varieties, ${Object.keys(D.cols().reduce((a, c) => (c.section === "local" ? (a[c.id] = 1, a) : a), {})).length} local dialect points, Middle and Old Chinese, and Japanese, Korean and Vietnamese.</p>
-      <p>Readings come from Unihan, Wiktionary, kaikki.org, MCPDict (漢字音典), Baxter–Sagart, ytenx and qieyun-data. Japanese word readings come from JMdict (CC BY-SA). Readings marked <span class="badge-ml">ML</span> are predicted by a model, not attested. Hokkien readings are Taiwanese and Teochew readings are Swatow (Shantou), from Wiktionary's place-tagged readings, with dialect surveys for characters it lacks. Teochew audio is from <a href="https://www.mogher.com" target="_blank" rel="noopener">mogher.com</a>, recorded by a Chaozhou-city speaker, so a few vowels differ from Swatow (Chaozhou -iêng / -uêng for Swatow -iang / -uang). Taiwanese Hokkien audio is ithuan.tw's <a href="https://ithuan.tw" target="_blank" rel="noopener">SuiSiann</a> voice. Both play one syllable at a time in citation tone: tone sandhi isn't applied. Mandarin syllables are recorded by Chen Wang (<a href="https://github.com/hugolpz/audio-cmn" target="_blank" rel="noopener">audio-cmn</a>, CC BY-SA). Vietnamese syllables are recorded by a Hanoi speaker on Lingua Libre (CC0), available for about one reading in five. Other voices are your device's own (<a href="https://github.com/zzz9269/hanzi-sound-library/blob/main/web/audio/CREDITS.md" target="_blank" rel="noopener">audio credits</a>).</p>
+      <p>Readings come from Unihan, Wiktionary, kaikki.org, MCPDict (漢字音典), Baxter–Sagart, ytenx and qieyun-data. Japanese word and name readings come from JMdict and JMnedict (EDRDG, CC BY-SA). Readings marked <span class="badge-ml">ML</span> are predicted by a model, not attested. Hokkien readings are Taiwanese and Teochew readings are Swatow (Shantou), from Wiktionary's place-tagged readings, with dialect surveys for characters it lacks. Teochew audio is from <a href="https://www.mogher.com" target="_blank" rel="noopener">mogher.com</a>, recorded by a Chaozhou-city speaker, so a few vowels differ from Swatow (Chaozhou -iêng / -uêng for Swatow -iang / -uang). Taiwanese Hokkien audio is ithuan.tw's <a href="https://ithuan.tw" target="_blank" rel="noopener">SuiSiann</a> voice. Both play one syllable at a time in citation tone: tone sandhi isn't applied. Mandarin syllables are recorded by Chen Wang (<a href="https://github.com/hugolpz/audio-cmn" target="_blank" rel="noopener">audio-cmn</a>, CC BY-SA). Vietnamese syllables are recorded by a Hanoi speaker on Lingua Libre (CC0), available for about one reading in five. Other voices are your device's own (<a href="https://github.com/zzz9269/hanzi-sound-library/blob/main/web/audio/CREDITS.md" target="_blank" rel="noopener">audio credits</a>).</p>
       <p style="margin-bottom:0">Data built ${esc(D.meta().built)} · <a href="https://github.com/zzz9269/hanzi-sound-library" target="_blank" rel="noopener">Source code and data credits</a></p>
     </div></section>
   </div>`;

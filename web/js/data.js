@@ -9,7 +9,7 @@ let FILES = null;    // every shard / index file the build wrote (meta.offline)
 function getJSON(path) {
   // a shard or index the build never wrote (〇 々 live in U+30xx, which has
   // no readings): answer empty instead of asking the server for a 404
-  if (FILES && /^(c|s)\//.test(path) && !FILES.has(path)) return Promise.resolve({});
+  if (FILES && /^(c|s|n)\//.test(path) && !FILES.has(path)) return Promise.resolve({});
   if (!cache.has(path)) {
     const url = BASE + path + (VER && path !== "meta.json" ? `?v=${VER}` : "");
     const p = fetch(url).then((r) => {
@@ -106,6 +106,18 @@ export function entries(list) {
 
 export const provenance = async (ch) =>
   (await getJSON(`p/${shardKey(ch)}.json`).catch(() => ({})))[ch] || [];
+
+/** A lookup in the Japanese names dictionary (hanzihub/ja_names.py) for names
+ *  starting on any of these characters: 藻岩 → "もいわ". "?" before the readings:
+ *  none is clearly the usual one; "!": better known than the ordinary word;
+ *  "=": a surname, which a given name ("*一郎") can follow. */
+export async function jaNames(list, ents) {
+  const keys = new Set();
+  list.forEach((c, i) => { if (isHan(c)) for (const x of [c, ...Array.from(ents[i]?.jf || "")]) keys.add((x.codePointAt(0) >> 5).toString(16)); });
+  const got = await Promise.all([...keys].map((k) => getJSON(`n/${k}.json`).catch(() => ({}))));
+  const all = Object.assign({}, ...got);
+  return (w) => (Object.hasOwn(all, w) ? all[w] : "");
+}
 
 /** What each Middle Chinese initial and rhyme became, with counts, and each
  *  scholar's reconstruction by rhyme position (hanzihub/correspond.py). */

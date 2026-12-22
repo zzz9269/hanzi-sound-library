@@ -19,6 +19,7 @@ Layout of ``web/data/``::
     s2t.json             simplified → traditional (single chars)
     poems.json, passages.json
     corr.json   Middle Chinese initial / rhyme → what it became, with counts
+    n/<cp>>5>.json       Japanese names → reading, by first character
     recon.json  rhyme position → each scholar's reconstruction
 """
 from __future__ import annotations
@@ -35,7 +36,7 @@ from pathlib import Path
 import pandas as pd
 
 from . import appkit as ak
-from . import correspond
+from . import correspond, ja_names
 from . import paths
 from .sources import mcpdict, unihan_readings, wiktionary_zhpron
 from .tone_class import tone_class
@@ -1256,6 +1257,13 @@ def build(out: Path = OUT, verbose=True):
         shards[f"{ord(c) >> 8:x}"][c]["jf"] = js
     if verbose and xj:
         print(f"[web] {len({w for ws in xj.values() for w in ws}):,} word readings (xj: Japanese)")
+    jn = defaultdict(dict)
+    for w, r in ja_names.load().items():
+        jn[f"{ord(w.lstrip('*')[0]) >> 5:x}"][w] = r
+    for key, d in jn.items():
+        _dump(out / "n" / f"{key}.json", d)
+    if verbose and jn:
+        print(f"[web] {sum(map(len, jn.values())):,} Japanese names in {len(jn)} files")
     for key, d in shards.items():
         _dump(out / "c" / f"{key}.json", d)
     for key, d in pshards.items():
