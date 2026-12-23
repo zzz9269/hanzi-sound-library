@@ -625,10 +625,14 @@ function perChar(list, ents, colId, { literary = false, overrides = null, base =
     const pos = `${base}${i}`;
     const o = overrides?.get(pos);
     if (o) { r = rs.find((x) => x.t === o) || { t: o }; how = "picked"; }
-    // reconstructions: the same sound-alike as the character page's IPA line
+    // reconstructions: the same sound-alike as the character page's IPA line,
+    // and the form without the scholar's note: *sreŋ (or *s.reŋ ?)
     const sys = HIST_SYS[colId];
-    if (sys && r?.t) r = { ...r, e: N.analyse(N.splitNote(r.t).form, sys).respell.replace(/ · .*/, "") };
-    return { ch, r, han: D.isHan(ch), pos, poly: !how && rs.length > 1, how, known: !!e };
+    if (sys && r?.t) {
+      const { form } = N.splitNote(r.t);
+      r = { ...r, t: form, e: N.analyse(form, sys).respell.replace(/ · .*/, "") };
+    }
+    return { ch, r, han: D.isHan(ch), pos, poly: !how && (sys ? N.mergeForms(rs) : rs).length > 1, how, known: !!e };
   });
 }
 
@@ -748,8 +752,17 @@ async function phraseView(text) {
   document.title = `${text} · 漢字音庫`;
   const hidden = new Set(settings.hidden);
   const langs = [...SINITIC().map((c) => c.id).filter((id) => !hidden.has(id)),
-                 "Korean (Hangul)", "Vietnamese", "Japanese On", "Middle Chinese (Baxter)"];
+                 "Korean (Hangul)", "Vietnamese", "Japanese On", "Middle Chinese (Baxter)", "Old Chinese"];
+  // two rival reconstructions, as on a character's page
+  const oldChinese = () => {
+    const rows = [["Old Chinese", "Baxter–Sagart"], ["Old Chinese (Zhengzhang)", "Zhengzhang"]].map(([id, who]) => {
+      const cells = perChar(list, ents, id);
+      return cells.some((c) => c.r) ? `<div class="oc-row"><span class="pill">${who}</span>${rubyLine(cells)}</div>` : "";
+    }).join("");
+    return rows && `<div class="lang-line" data-col="Old Chinese"><div class="head"><b>Old Chinese</b><span class="native">${esc(COL("Old Chinese")?.native || "")}</span></div>${rows}<p class="min-note">Reconstructed, for about 1000 BCE. Scholars disagree, so two systems are shown.</p></div>`;
+  };
   const line = (id) => {
+    if (id === "Old Chinese") return oldChinese();
     const cells = perChar(list, ents, id, { names });
     if (!cells.some((c) => c.r)) return "";
     const c = COL(id);
@@ -757,7 +770,7 @@ async function phraseView(text) {
     return `<div class="lang-line" data-col="${esc(id)}"><div class="head"><b>${esc(langName(id))}</b><span class="native">${esc(id === "Japanese On" ? "日本語" : c?.native || "")}</span><span class="spacer"></span>${lineAudio(id, cells, text)}</div>${rubyLine(cells)}${notes}${MIN_LANGS.has(id) && list.length > 1 ? MIN_NOTE : ""}</div>`;
   };
   // Mandarin to Teochew, a button for the other dialects, then Korean,
-  // Vietnamese, Japanese and Middle Chinese
+  // Vietnamese, Japanese, Middle Chinese and Old Chinese
   const lines = langs.map((id) => [id, line(id)]).filter(([, html]) => html);
   const pick = (ok) => lines.filter(([id]) => ok(id)), html = (ls) => ls.map(([, h]) => h).join("");
   const dialect = (id) => COL(id)?.section === "sinitic";

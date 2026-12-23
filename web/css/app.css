@@ -439,6 +439,9 @@ details.fold > .fold-body { border-top: 1px solid var(--line); }
 .lang-line:first-child { border-top: 0; }
 .lang-line .head { display: flex; align-items: center; gap: 10px; }
 .lang-line .head b { font-weight: 650; }
+.oc-row { display: grid; grid-template-columns: 116px 1fr; align-items: center; gap: 4px 10px; }
+.oc-row .pill { justify-self: start; }
+@media (max-width: 560px) { .oc-row { grid-template-columns: 1fr; } }
 .lang-line .head .native { font: 500 13px var(--font-han); color: var(--muted); }
 .ruby-line { display: flex; flex-wrap: wrap; gap: 4px 2px; align-items: flex-end; }
 .rg { display: inline-flex; align-items: flex-end; }
