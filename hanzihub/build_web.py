@@ -1164,6 +1164,10 @@ def word_readings_singapore(entries: dict, colidx: dict, nan: dict | None = None
 
     out = defaultdict(dict)
     for w, forms in (nan or {}).items():
+        # a few have a stray neutral-tone mark in a syllable (呢 "--neh")
+        forms = [f for f in forms if all(s[:1].isalpha() for s in f)]
+        if not forms:
+            continue
         sy = max(forms, key=lambda f: sum(map(fits, w, f)))
         if w in SINGAPORE["words"] or [own(c)[:1] for c in w] == [[s] for s in sy]:
             continue
