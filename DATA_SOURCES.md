@@ -23,6 +23,7 @@ listed here.
 | **Baxter–Sagart** Old Chinese reconstruction (2014, v1.1) | Old Chinese, Middle Chinese transcription | <https://ocbaxtersagart.lsait.lsa.umich.edu> | distributed by the authors; see their site |
 | **韻典網 ytenx** | Old Chinese (Zhengzhang) | <https://ytenx.org> | see the site |
 | **nk2028 qieyun-data** (廣韻) | fanqie, MC rime positions | <https://github.com/nk2028/qieyun-data> | see the repository |
+| **OpenCC** character tables and Unihan's variant fields | which characters are forms of one another (関 = 關, 裏 = 裡), so each form shows the others' readings (`hanzihub/variants.py`) | <https://github.com/BYVoid/OpenCC>, Unihan as above | Apache 2.0; Unicode licence |
 | `客家話.xlsx`, `潮州話.xlsx` | Hakka, Teochew (Peng'im) | compiled spreadsheets bundled with the project | |
 
 ## Dictionary

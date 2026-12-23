@@ -498,9 +498,7 @@ async function charView(ch) {
   const hiddenCols = sin.filter((c) => hiddenIds.has(c.id) && rowHTML(c, e));
   const hiddenRows = hiddenCols.map((c) => rowHTML(c, e));
   const sino = sinoRows(e), hist = histRows(e);
-  const variant = e.from
-    ? `<div class="variant-note">Readings that are only recorded under the traditional form <a href="#/c/${enc(e.from)}" class="han">${esc(e.from)}</a> are included.</div>`
-    : simp ? `<div class="variant-note">Simplified form: <a href="#/c/${enc(simp)}" class="han">${esc(simp)}</a></div>` : "";
+  const variant = formsNote(e, simp);
 
   view.innerHTML = `
   <article class="fade-in">
@@ -652,6 +650,20 @@ const WORD_KEY = { Mandarin: "x", Cantonese: "xy", Hokkien: "xh", [SG]: "xg", Te
 const HIST_SYS = { "Middle Chinese (Baxter)": "mc", "Old Chinese (Zhengzhang)": "zz", "Old Chinese": "bs", "Proto-Min": "pm", "Proto-Southern-Min": "psm", "Hokkien 1604": "omin", "Hokkien 1837": "omin", "Fuzhou 1600": "omin" };
 const nfc = (t) => (t || "").normalize("NFC").toLowerCase();
 
+/** "Also written 关 (simplified), 関 (Japan)", and whose readings are here. */
+function formsNote(e, simp) {
+  const KIND = { t: "traditional", j: "Japan", v: "another standard form", o: "usual form" };
+  const forms = [], add = (f, label, gave) => { if (f && f !== e.ch && !forms.some((x) => x.f === f)) forms.push({ f, label, gave }); };
+  if (e.from || D.toTrad(e.ch) !== e.ch) add(D.toTrad(e.ch), "traditional", !!e.from);
+  for (const [f, kind, gave] of e.sf || []) add(f, KIND[kind], !!gave);
+  add(simp, "simplified");
+  for (const x of [...forms]) if (x.label === "traditional") add(D.toSimp(x.f), "simplified");
+  if (!forms.length) return "";
+  const link = (x) => `<a href="#/c/${enc(x.f)}" class="han">${esc(x.f)}</a>`;
+  const from = forms.filter((x) => x.gave).map(link);
+  return `<div class="variant-note">Also written ${forms.map((x) => `${link(x)} (${x.label})`).join(", ")}.${from.length ? ` Readings recorded only under ${from.join(" or ")} are included.` : ""}</div>`;
+}
+
 /** First reading for a column at each position: [{ch, r, han, pos, poly, how}].
  *  A word reading wins over the character's first reading; a reading the
  *  user picked (`overrides`, keyed by pos) wins over both. `poly` marks a
@@ -691,8 +703,10 @@ function perChar(list, ents, colId, { literary = false, overrides = null, base =
  *  the words stored on each character's entry. */
 function wordReadings(list, ents, key = "x") {
   const out = new Array(list.length).fill(null);
+  const std = list.map((c, i) => D.wordForm(c, ents[i]));      // 関係 is stored as 關係
   const words = splitWords(list.length, (i, L) => {
-    const p = ents[i]?.[key]?.[list.slice(i, i + L).join("")]?.split(" ");
+    const ws = ents[i]?.[key];
+    const p = (ws?.[list.slice(i, i + L).join("")] ?? ws?.[std.slice(i, i + L).join("")])?.split(" ");
     return p && p.length === L ? p : null;
   });
   for (const [i, p] of words) p.forEach((s, k) => { out[i + k] = s; });

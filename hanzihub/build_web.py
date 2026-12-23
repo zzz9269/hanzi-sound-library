@@ -37,7 +37,7 @@ import pandas as pd
 
 from . import appkit as ak
 from . import correspond, ja_names
-from . import old_min, paths, reconstruct, singapore, southern_min
+from . import old_min, paths, reconstruct, singapore, southern_min, variants
 from .sources import mcpdict, unihan_readings, wiktionary_zhpron
 from .tone_class import tone_class
 
@@ -1362,6 +1362,26 @@ def build(out: Path = OUT, verbose=True):
             name = {"xy": "Cantonese", "xh": "Taiwanese Hokkien", "xt": "Teochew (Swatow)",
                     "xg": "Singaporean Hokkien"}[mk]
             print(f"[web] {sum(len(w) for w in by_first.values()):,} word readings ({mk}: {name}, in context)")
+    # one character's forms (関 關, 裡 裏) share their readings. After the
+    # sound search index and the counts above, which keep one form of each, and
+    # after the words, so linking never changes how a word is read
+    s2t = {}
+    for ch in sorted(set(data) | set(tgh)):
+        t = ak.s2t_text(ch)
+        if t != ch and len(t) == 1 and t in data:
+            s2t[ch] = t
+    filled, taken = variants.fill(all_entries, colidx, s2t)
+    for c, e in filled.items():
+        all_entries[c] = shards[f"{ord(c) >> 8:x}"][c] = e
+        rows = [[col, r, f"{s} · under {o}", *rest] for col, o in taken[c].items()
+                for cc, r, s, *rest in prov_rows.get(o, []) if cc == col and s != "ml"]
+        if rows:
+            p = pshards[f"{ord(c) >> 8:x}"]
+            p[c] = [x for x in p.get(c, []) if x[0] not in taken[c]] + rows
+    if verbose:
+        print(f"[web] {sum(map(bool, taken.values())):,} characters filled in from another form of themselves")
+    all_entries = {c: e for d in shards.values() for c, e in d.items()}
+    variants.fill_words(all_entries)
     xj, jf = word_readings_ja(all_entries)
     for first, words in xj.items():
         shards[f"{ord(first) >> 8:x}"][first]["xj"] = dict(sorted(words.items()))
@@ -1399,11 +1419,6 @@ def build(out: Path = OUT, verbose=True):
         by_letter[k[0]][k] = [[c, ci] for c, ci in top]
     for letter, d in by_letter.items():
         _dump(out / "s" / "rd" / f"{letter}.json", d)
-    s2t = {}
-    for ch in sorted(set(data) | set(tgh)):
-        t = ak.s2t_text(ch)
-        if t != ch and len(t) == 1 and t in data:
-            s2t[ch] = t
     _dump(out / "s2t.json", s2t)
     # poems + sample passages (already bundled with the package)
     pz = paths.ROOT / "hanzihub" / "data" / "poems.json.gz"

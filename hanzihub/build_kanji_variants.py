@@ -129,6 +129,48 @@ def language_table(near: Neighbours, used: collections.Counter, skip: dict | Non
     return out
 
 
+def semantic_variants(sources: int) -> dict[str, list[str]]:
+    """Unihan's semantic variants that at least ``sources`` dictionaries give."""
+    found = collections.defaultdict(set)
+    for line in zipfile.ZipFile(UNIHAN).read("Unihan_Variants.txt").decode("utf-8").splitlines():
+        p = line.split("\t")
+        if len(p) == 3 and p[1] == "kSemanticVariant":
+            a = chr(int(p[0][2:], 16))
+            for x in p[2].split():
+                b, _, by = x.partition("<")
+                found[tuple(sorted((a, chr(int(b[2:], 16)))))] |= {s.split(":")[0] for s in by.split(",") if s}
+    out = collections.defaultdict(list)
+    for (a, b), by in sorted(found.items()):
+        if len(by) >= sources:
+            out[a].append(b)
+    return out
+
+
+def same_character() -> dict:
+    """The forms hanzihub/variants.py may treat as one character: Japan's
+    form → its one traditional form (弁 stands for three, so it is left out),
+    the Taiwan / Hong Kong / Z variants, and the looser rest."""
+    jp, back = _table("JPVariants.txt"), collections.defaultdict(list)
+    for t, js in jp.items():
+        for j in js:
+            if j != t:
+                back[j].append(t)
+    one = {j: ts[0] for j, ts in back.items() if len(ts) == 1}
+    u = unihan_variants()
+    pairs = lambda *tables: {tuple(sorted((a, b))) for d in tables for a, bs in d.items() for b in bs
+                             if a != b and _HAN.match(a) and _HAN.match(b)}
+    std = pairs(_table("TWVariants.txt"), _table("HKVariants.txt"), u["kZVariant"])
+    # simplified → traditional, one way: 面 is written for 麵, but isn't it
+    simp = {(s, t) for s, ts in _table("STCharacters.txt").items() for t in ts}
+    simp |= {(s, t) for s, ts in u["kTraditionalVariant"].items() for t in ts}
+    simp |= {(s, t) for t, ss in u["kSimplifiedVariant"].items() for s in ss}
+    simp = {(s, t) for s, t in simp if s != t and _HAN.match(s) and _HAN.match(t)}
+    either = {tuple(sorted(p)) for p in simp} | std
+    loose = {p for p in pairs(semantic_variants(2)) if p not in either}
+    return {"jp": one, "std": sorted(std), "simp": sorted(p for p in simp if tuple(sorted(p)) not in std),
+            "loose": sorted(loose)}
+
+
 def build() -> dict:
     st, jp = _table("STCharacters.txt"), _table("JPVariants.txt")
     ja = used_chars("ja")
@@ -148,9 +190,9 @@ def build() -> dict:
             if j != t:
                 hz[j] = hz.get(j, "") + t
     near = Neighbours()
-    # "trad" is only the Japanese → traditional part (vi_han.py); it stays here,
-    # the four search tables go to the app
-    return {"trad": hz,
+    # "trad" is only the Japanese → traditional part (vi_han.py) and "same" is
+    # for variants.py; they stay here, the four search tables go to the app
+    return {"trad": hz, "same": same_character(),
             "kj": language_table(near, ja, kj), "hz": language_table(near, used_chars("zh"), hz),
             "kh": language_table(near, used_chars("ko")), "vh": language_table(near, used_chars("vi"))}
 

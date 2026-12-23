@@ -73,11 +73,16 @@ const MAPS = ["v", "i", "n", "w", "l", "x", "xy", "xh", "xg", "xt", "xj", "xv"];
 export async function entry(ch) {
   const own = await rawEntry(ch);
   const trad = S2T[ch];
+  // sf: the character's other forms (関 for 關), [form, kind, gave readings?];
+  // their readings are already in the entry (hanzihub/variants.py)
   if (!trad || trad === ch) return own ? { ...own, ch } : null;
   const t = await rawEntry(trad);
   if (!t) return own ? { ...own, ch } : null;
   if (!own) return { ...t, ch, from: trad };
   const out = { ...own, ch };
+  if (t.cf && !own.cf) out.cf = t.cf;
+  const sf = [...(own.sf || []), ...(t.sf || [])].filter(([f], i, all) => f !== ch && all.findIndex((x) => x[0] === f) === i);
+  if (sf.length) out.sf = sf;
   // reading types describe the Japanese column they came with
   const ja = COLIDX["Japanese"];
   if (!own.jt && t.jt && !own.v?.[ja]) out.jt = t.jt;
@@ -101,6 +106,9 @@ export async function entry(ch) {
   if (used) out.from = trad;
   return out;
 }
+
+/** The spelling a character's words are stored under: 関 → 關, 裏 → 裡. */
+export const wordForm = (ch, e) => e?.cf || S2T[ch] || ch;
 
 export function entries(list) {
   return Promise.all(list.map((c) => (isHan(c) ? entry(c) : Promise.resolve(null))));
