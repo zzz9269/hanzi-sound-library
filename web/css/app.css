@@ -425,6 +425,16 @@ details.fold > .fold-body { border-top: 1px solid var(--line); }
   text-decoration: none; font: 700 44px/1.1 var(--font-han); padding: 4px 6px; border-radius: 12px;
 }
 .phrase-hero a:hover { background: var(--accent-soft); color: var(--accent); }
+/* the dialects past Teochew, behind a button */
+.more-langs { border-top: 1px solid var(--line); }
+.more-langs:first-child { border-top: 0; }
+.more-langs > summary { list-style: none; cursor: pointer; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 12px 16px; }
+.more-langs > summary::-webkit-details-marker { display: none; }
+.more-langs > summary .names { flex: 1 1 220px; color: var(--muted); font-size: 13px; }
+.more-langs > summary .btn svg { transition: transform .2s; transform: rotate(90deg); }
+.more-langs[open] > summary .btn svg { transform: rotate(-90deg); }
+.more-langs:not([open]) > summary .when-open, .more-langs[open] > summary .when-closed, .more-langs[open] > summary .names { display: none; }
+.more-langs > .rows { border-top: 1px solid var(--line); }
 .lang-line { padding: 14px 16px; border-top: 1px solid var(--line); display: grid; gap: 8px; }
 .lang-line:first-child { border-top: 0; }
 .lang-line .head { display: flex; align-items: center; gap: 10px; }

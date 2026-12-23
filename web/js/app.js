@@ -59,6 +59,8 @@ async function copyText(text) {
 const kangxi = (n) => (n >= 1 && n <= 214 ? String.fromCodePoint(0x2f00 + n - 1) : "");
 const COL = (id) => D.cols()[D.colIdx(id)];
 const SINITIC = () => D.cols().filter((c) => c.section === "sinitic");
+// looked up first; the other dialects are behind a button (moreLangs)
+const MAIN_LANGS = new Set(["Mandarin", "Cantonese", "Hokkien", "Teochew"]);
 const READ_LANGS = ["Mandarin", "Cantonese", "Hokkien", "Teochew", "Hakka", "Wu",
   "Eastern Min (Fuzhou)", "Northern Min (Jian'ou)", "Hainanese (Haikou)", "Hui (Shexian)",
   "Gan", "Xiang", "Jin", "Korean (Hangul)", "Vietnamese", "Japanese On",
@@ -405,6 +407,14 @@ function fold(id, ico, title, sub, body = "") {
   return `<details class="fold card" data-fold="${id}"><summary><span class="ico">${ico}</span><span><span>${esc(title)}</span><br><span class="sub">${esc(sub)}</span></span><span class="chev">${ICON.chev}</span></summary><div class="fold-body">${body}</div></details>`;
 }
 
+/** The dialects past Teochew, closed until the button is pressed. `open` when
+ *  none of the main ones has a reading, so the page isn't left empty. */
+function moreLangs(names, body, open = false) {
+  if (!names.length) return "";
+  const n = `${names.length} more ${names.length > 1 ? "varieties" : "variety"}`;
+  return `<details class="more-langs"${open ? " open" : ""}><summary><span class="btn"><span class="when-closed">Show ${n}</span><span class="when-open">Hide ${n}</span>${ICON.chev}</span><span class="names">${esc(names.join(", "))}</span></summary>${body}</details>`;
+}
+
 // ------------------------------------------------------------- char view ----
 async function charView(ch) {
   document.title = `${ch} · 漢字音庫`;
@@ -435,7 +445,9 @@ async function charView(ch) {
   ].join("");
   const hiddenIds = new Set(settings.hidden);
   const sin = SINITIC();
-  const shownRows = sin.filter((c) => !hiddenIds.has(c.id)).map((c) => rowHTML(c, e)).filter(Boolean);
+  const shownCols = sin.filter((c) => !hiddenIds.has(c.id) && rowHTML(c, e));
+  const shownRows = shownCols.map((c) => rowHTML(c, e));
+  const mainRows = shownRows.filter((_, i) => MAIN_LANGS.has(shownCols[i].id)), moreCols = shownCols.filter((c) => !MAIN_LANGS.has(c.id));
   const hiddenCols = sin.filter((c) => hiddenIds.has(c.id) && rowHTML(c, e));
   const hiddenRows = hiddenCols.map((c) => rowHTML(c, e));
   const sino = sinoRows(e), hist = histRows(e);
@@ -484,7 +496,7 @@ async function charView(ch) {
 
     <div id="rd-list" ${shown === "list" ? "" : "hidden"}>
     ${shownRows.length ? `<section class="section"><div class="section-head"><h2>Spoken today</h2><span class="han">現代漢語方言</span><span class="spacer"></span><a class="muted tg-link" href="#/tones">陰平 … 陽入?</a><span class="muted" style="font-size:12.5px">${shownRows.length} varieties</span></div>
-      <div class="card rows two">${shownRows.join("")}</div>
+      <div class="card">${mainRows.length ? `<div class="rows two">${mainRows.join("")}</div>` : ""}${moreLangs(moreCols.map((c) => c.label), `<div class="rows two">${moreCols.map((c) => rowHTML(c, e)).join("")}</div>`, !mainRows.length)}</div>
       ${shownRows.some((r) => r.includes("ⁿ")) ? `<p class="muted nasal-note">ⁿ marks a nasal vowel: say it through your nose, with no n sound at the end. Some spellings write it as a final n: Teochew <i>ian</i>, Changsha <i>lonn</i>.</p>` : ""}
       ${hiddenRows.length ? `<details class="fold card" style="margin-top:10px"><summary><span>Hidden in Settings: ${esc(hiddenCols.map((c) => c.label).join(", "))} · <u>show</u></span><span class="chev">${ICON.chev}</span></summary><div class="fold-body rows two">${hiddenRows.join("")}</div></details>` : ""}
     </section>` : ""}
@@ -737,13 +749,20 @@ async function phraseView(text) {
   const hidden = new Set(settings.hidden);
   const langs = [...SINITIC().map((c) => c.id).filter((id) => !hidden.has(id)),
                  "Korean (Hangul)", "Vietnamese", "Japanese On", "Middle Chinese (Baxter)"];
-  const blocks = langs.map((id) => {
+  const line = (id) => {
     const cells = perChar(list, ents, id, { names });
     if (!cells.some((c) => c.r)) return "";
     const c = COL(id);
     const notes = (id === "Japanese On" ? jaNote(cells) : "") + (["Korean (Hangul)", "Vietnamese", "Japanese On"].includes(id) ? `<div class="xnotes"></div>` : "");
     return `<div class="lang-line" data-col="${esc(id)}"><div class="head"><b>${esc(langName(id))}</b><span class="native">${esc(id === "Japanese On" ? "日本語" : c?.native || "")}</span><span class="spacer"></span>${lineAudio(id, cells, text)}</div>${rubyLine(cells)}${notes}${MIN_LANGS.has(id) && list.length > 1 ? MIN_NOTE : ""}</div>`;
-  }).join("");
+  };
+  // Mandarin to Teochew, a button for the other dialects, then Korean,
+  // Vietnamese and Japanese
+  const lines = langs.map((id) => [id, line(id)]).filter(([, html]) => html);
+  const XENIC = new Set(["Korean (Hangul)", "Vietnamese", "Japanese On"]);
+  const pick = (ok) => lines.filter(([id]) => ok(id)), html = (ls) => ls.map(([, h]) => h).join("");
+  const main = pick((id) => MAIN_LANGS.has(id)), xenic = pick((id) => XENIC.has(id)), more = pick((id) => !MAIN_LANGS.has(id) && !XENIC.has(id));
+  const blocks = html(main) + moreLangs(more.map(([id]) => langName(id)), html(more), !main.length && !xenic.length) + html(xenic);
   view.innerHTML = `<article class="fade-in">
     <div class="phrase-hero">${list.map((ch) => D.isHan(ch) ? `<a href="#/c/${enc(ch)}" class="han">${esc(ch)}</a>` : `<span class="han" style="font-size:40px;color:var(--muted)">${esc(ch)}</span>`).join("")}</div>
     <p class="page-sub">Tap any character for its full page. Mandarin, Cantonese, Hokkien, Teochew and Japanese use the word's own reading where the dictionary has the word; <span class="poly-key">dotted</span> readings are a guess among several.</p>
