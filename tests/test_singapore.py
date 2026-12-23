@@ -89,3 +89,9 @@ def test_unrecorded_words_follow_general_hokkien():
     xg2 = build_web.word_readings_singapore({}, col, {"火山": [["hé", "soaⁿ"], ["hóe", "soaⁿ"]]})["xg"]
     assert xg2["火"]["火山"] == "~hóe ~soaⁿ"
     assert "人" not in xg.get("人", {})                 # the same as its first reading
+
+
+def test_very_common_variants_have_readings():
+    # Wiktionary's page is 為, not 爲, which only points to it
+    assert all(c in T["chars"] for c in "為眾偽啟")
+    assert set(rows("為")) == {"ûi", "ūi"}               # "to do", "because"

@@ -267,6 +267,13 @@ def build() -> dict:
             for i, (f, p) in enumerate(ranked):
                 if f not in {r[0] for r in rows} and (p >= (0.5 if uses else 0.4) or (i == 0 and not rows)):
                     rows.append([f, "g" if cs[f]["gen"] else "f", "", cs[f]["k"]])
+        # a page's separate words each keep their general reading (為 ûi "to do",
+        # ūi "because")
+        for ti in sorted({o["ti"] for o in cs.values()} - {cs[r[0]]["ti"] for r in rows if r[0] in cs}):
+            f = max((f for f, o in cs.items() if o["ti"] == ti and o["gen"] and not o["rare"]),
+                    key=lambda f: prob[c][f], default=None)
+            if f and len(rows) < MAX_SHOWN and f not in {r[0] for r in rows}:
+                rows.append([f, "g", "", cs[f]["k"]])
         # only everyday readings recorded: the general bookish one as well (方 png,
         # and hong as in 東方), and the other way round
         strata = {r[3] for r in rows}
