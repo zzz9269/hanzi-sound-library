@@ -61,6 +61,18 @@ const citeText = (cite) => esc(cite).replace("via en.wikipedia Proto-Min", "as q
  *  { line: one short line, html: the fold under it with the full story }. */
 export function minEvidence(note) {
   if (!note) return { line: "", html: "" };
+  const fold = (say, cites) => {
+    const refs = [...new Set(cites.filter(Boolean).flatMap(minRefs))];
+    return `<details class="note pm-why"><summary>Where this comes from</summary>${say.map((t) => `<p>${t}</p>`).join("")}${refs.length ? `<ol>${refs.map((r) => `<li>${esc(r)}</li>`).join("")}</ol>` : ""}</details>`;
+  };
+  if (note.k === "part") {
+    const what = note.i && note.f ? "first consonant and ending" : note.i ? "first consonant" : "ending (vowel and what follows)";
+    const say = [`Only the ${what} of this word could be traced to print. The Min dialects compared here don't settle the rest, so it is left out rather than guessed.`];
+    if (note.i) say.push(`First consonant: ${citeText(note.i)}.`);
+    if (note.f) say.push(`Ending: ${citeText(note.f)}.`);
+    if (note.i && note.f) say.push("The two are listed separately because they may belong to different words written with this character.");
+    return { line: `Partial: only the ${what} ${note.i && note.f ? "are" : "is"} published`, html: fold(say, [note.i, note.f]) };
+  }
   const fits = (note.w || []).map(([n, s]) => `${esc(n)} <b class="ipa">${esc(s)}</b>`).join(" · ");
   const line = note.k === "pub" ? `Published: ${citeText(note.c)}` : `Everyday readings it fits: ${fits}`;
   const say = [];
@@ -72,8 +84,7 @@ export function minEvidence(note) {
     if (note.i) say.push(`The initial consonant is published for this word: ${citeText(note.i)}.`);
     if (!note.f && !note.i) say.push("No published reconstruction of this word was found, so treat it as this app's own suggestion. It is shown only when at least four dialects from three branches of Min fit, and no more than one doesn't.");
   }
-  const refs = [...new Set([note.c, note.f, note.i].filter(Boolean).flatMap(minRefs))];
-  return { line, html: `<details class="note pm-why"><summary>Where this comes from</summary>${say.map((t) => `<p>${t}</p>`).join("")}${refs.length ? `<ol>${refs.map((r) => `<li>${esc(r)}</li>`).join("")}</ol>` : ""}</details>` };
+  return { line, html: fold(say, [note.c, note.f, note.i]) };
 }
 
 const SOURCE_NOTE = "Page numbers as cited by Wikipedia (Sino-Xenic vocabularies, Go-on, Kan-on, Tō-on, Proto-Min, Historical Chinese phonology, Late Middle Japanese).";

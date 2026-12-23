@@ -374,7 +374,9 @@ export function treeHTML(e, ch, all) {
       g.rs.map((r) => esc(r.t) + (STRAT[r.k] ? `<sup class="t-k ${r.k}" title="${STRAT[r.k][1]}">${STRAT[r.k][0]}</sup>` : "")
         + (r.m ? '<b class="badge-ml" title="Machine-predicted, not attested in a source">ML</b>' : "")).join(" · ")}</span>${
       g.rs.some((r) => r.old) ? `<span class="t-old" title="Spelling before 1946, closer to the older sound">earlier ${esc(g.rs.filter((r) => r.old).map((r) => r.old).join(" · "))}</span>` : ""}`).join("");
-    const empty = n.kind === "stage" && !rd ? `<span class="t-rd none">${n.id === "pmin" ? "no reliable form" : "no reading recorded"}</span>` : "";
+    const part = n.id === "pmin" && (e.n?.[D.colIdx("Proto-Min")] || [])[0];
+    const empty = part?.k === "part" ? `<span class="t-rd">${esc(part.p.join(" · "))}</span><span class="t-era">only this part is published</span>`
+      : n.kind === "stage" && !rd ? `<span class="t-rd none">${n.id === "pmin" ? "no reliable form" : "no reading recorded"}</span>` : "";
     return `<button class="t-node ${n.kind || "leaf"} f-${n.fam}${n.loan ? " loan" : ""}" data-node="${n.id}"
       style="left:${X(n)}px;top:${Y(n.id)}px${n.x === 4 ? `;width:${LEAF_W}px` : ""}">
       <span class="t-name">${esc(n.name)}${n.kind === "group" ? "" : ` <span class="han">${esc(n.han)}</span>`}</span>

@@ -285,7 +285,21 @@ const MIN_CLASS = {
 };
 const MIN_RE = /^\*(\(-\)|-)?(\(ɦ\)|\[(?:ts|dz|s|z)\]h?|tšh?|džh?|tsh?|dzh?|[pbtdkgmnŋl](?:h|\(h\))?|[szšžxɣɦʔ])?([aɑeoəiuy]+)([mnŋptk]?)([ᴬᴮᶜᴰ])$/;
 
+/** A published beginning "*x-" or ending "*-iaŋ" on its own: explained as part
+ *  of a made-up whole word, minus the made-up part. */
+function analyseMinPart(form) {
+  const REST = "only part of the word is published; the rest isn't known";
+  const star = ["*", "reconstructed: worked out by comparison, not directly recorded"];
+  if (form === "*∅-") return { respell: "", parts: [star, ["∅-", "the word began with its vowel, with no consonant before it"], ["…", REST]] };
+  const ini = form.match(/^\*(.+)-$/), fin = !ini && form.match(/^\*-([aɑeoəiuy]+[mnŋptk]?)$/);
+  if (!ini && !fin) return null;
+  const whole = analyseMin(ini ? `*${ini[1]}aᴬ` : `*${fin[1]}ᴬ`).parts;
+  return whole.length ? { respell: "", parts: [star, ...whole.slice(1, ini ? -2 : -1), ["…", REST]] } : null;
+}
+
 function analyseMin(form) {
+  const part = analyseMinPart(form.normalize("NFC"));
+  if (part) return part;
   const m = form.normalize("NFC").match(MIN_RE);
   if (!m) return { respell: "", parts: [] };
   const [, soft = "", ini = "", vowels, coda, cls] = m;

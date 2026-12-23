@@ -344,10 +344,11 @@ function histRows(e) {
       line("Baxter–Sagart", bs, "bs") + line("Zhengzhang", zz, "zz")
       + symbolsFold([["bs", "Baxter–Sagart", bs], ["zz", "Zhengzhang", zz]])));
   }
-  const pm = g("Proto-Min");
+  const why = n("Proto-Min")[0];
+  const pm = why?.k === "part" ? why.p.map((t) => ({ t })) : g("Proto-Min");   // part: "*x-", "*-iaŋ"
   if (pm.length) {
-    const why = n("Proto-Min")[0], ev = minEvidence(why);
-    out.push(simpleRow("Proto-Min", "原始閩語", why?.k === "pub" ? "Norman's reconstruction" : "worked out here in Norman's system",
+    const ev = minEvidence(why);
+    out.push(simpleRow("Proto-Min", "原始閩語", why?.k === "pub" ? "Norman's reconstruction" : why?.k === "part" ? "published in part, in Norman's system" : "worked out here in Norman's system",
       `<div class="readings">${N.mergeForms(pm).map((r) => reconHTML(r, "pm")).join("")}</div>`
       + (ev.line ? `<p class="pm-line">${ev.line}</p>` : "")
       + ev.html + symbolsFold([["pm", "", N.mergeForms(pm)]])));

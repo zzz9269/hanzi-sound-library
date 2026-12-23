@@ -214,3 +214,14 @@ def test_evidence_names_the_dialects_or_the_page(forms):
     assert e["k"] == "fit" and e["f"].startswith("Wu 2010")
     assert dict(map(tuple, e["w"]))["Fuzhou"] == "saŋ"
     assert rc.evidence(forms["聽"])["x"] == ["Jian'ou"]
+
+
+def test_partials_are_only_what_is_published(data, forms):
+    part = rc.partials(data, forms)
+    finals, initials = rc.published_finals(), rc.published_initials()
+    assert len(part) > 230 and not set(part) & set(forms)
+    for char, d in part.items():
+        want = ([f"*{initials[char][0]}-"] if "i" in d else []) + ([f"*-{finals[char][0]}"] if "f" in d else [])
+        assert d["p"] == want and want, char
+    assert part["花"]["p"] == ["*x-"] and part["鹽"]["p"] == ["*z-", "*-iam"]
+    assert "淡" not in part and "i" not in part.get("成", {})

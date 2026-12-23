@@ -817,6 +817,29 @@ def evidence(p: Proto) -> dict:
     return out
 
 
+def partials(long_df: pd.DataFrame, forms: dict[str, Proto]) -> dict[str, dict]:
+    """char -> its published initial and/or final, for characters without a form:
+    k "part", with i or f (their citations) and p, the parts as "*x-" or "*-iaŋ".
+
+    The two are never joined up: they may come from different words written with one
+    character (鹽 "salt", "to salt"). An initial at odds with the dialects' own word
+    (淡 成) is left out."""
+    blind = reconstruct(long_df, use_published=False)
+    out: dict[str, dict] = {}
+    for char, (ini, cite) in published_initials().items():
+        ours = blind.get(char)
+        if ours:
+            ini_here = ours.form[1:-1].removesuffix(ours.final)
+            if not _same_series(ini, ini_here):
+                continue
+        out[char] = {"k": "part", "p": [f"*{ini}-"], "i": cite}
+    for char, (final, cite) in published_finals().items():
+        d = out.setdefault(char, {"k": "part", "p": []})
+        d["p"].append(f"*-{final}")
+        d["f"] = cite
+    return {c: d for c, d in out.items() if c not in forms}
+
+
 def _shown(got: dict) -> dict[str, str]:
     """The matching syllable of each witness, for the reader."""
     return {WITNESSES[w][0]: unicodedata.normalize("NFC", got[w][0].onset + got[w][0].rhyme)

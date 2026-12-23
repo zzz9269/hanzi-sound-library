@@ -1143,8 +1143,10 @@ def build(out: Path = OUT, verbose=True):
         ldf = pd.read_parquet(lp, columns=["char", "column", "reading", "source", "conf"])
         # what each Proto-Min form rests on, for the forms the dataset holds
         shown = dict(ldf.loc[ldf["column"] == "Proto-Min", ["char", "reading"]].itertuples(index=False))
-        proto_min = {c: reconstruct.evidence(p) for c, p in reconstruct.reconstruct(ldf).items()
-                     if shown.get(c) == p.form}
+        forms = reconstruct.reconstruct(ldf)
+        proto_min = {c: reconstruct.evidence(p) for c, p in forms.items() if shown.get(c) == p.form}
+        # … and, where there is no form, the published beginning or ending alone
+        proto_min |= {c: d for c, d in reconstruct.partials(ldf, forms).items() if c not in shown}
         for r in ldf.itertuples(index=False):
             if len(r.char) != 1:
                 continue
