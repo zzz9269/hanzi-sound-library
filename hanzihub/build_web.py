@@ -923,17 +923,18 @@ def share_ja_types(jt: dict, entries: dict, colidx: dict) -> dict[str, dict]:
 
 # How Japanese reads each written word, from JMdict (ja_words.py)
 JA_WORDS = paths.DATA_DIR / "raw" / "jmdict" / "ja_words.json"
+JA_VERBS = JA_WORDS.with_name("ja_verbs.json")      # and its verbs' stems (ja_verbs.py)
 KANJI_VARIANTS = Path(__file__).resolve().parent / "data" / "kanji_variants.json"
 
 
-def word_readings_ja(entries: dict) -> tuple[dict[str, dict], dict[str, str]]:
+def word_readings_ja(entries: dict, source: Path = JA_WORDS) -> tuple[dict[str, dict], dict[str, str]]:
     """({first: {word: "がくせい" or "きょう,こんにち"}}, {char: its other kanji
-    spellings in Japanese}). Words keep their Japanese spelling (学生) and sit
+    spellings in Japanese}), or the same for JA_VERBS. Words keep their Japanese spelling (学生) and sit
     on every character their first kanji can be typed as (学 and 學), so the
     app matches them after respelling the text with the second table."""
-    if not JA_WORDS.exists():
+    if not source.exists():
         return {}, {}
-    words = json.loads(JA_WORDS.read_text("utf-8"))
+    words = json.loads(source.read_text("utf-8"))
     kj = json.loads(KANJI_VARIANTS.read_text("utf-8"))["kj"]
     typed = defaultdict(list)                       # 学 → [學, …]
     for c, js in kj.items():
@@ -1253,6 +1254,8 @@ def build(out: Path = OUT, verbose=True):
     xj, jf = word_readings_ja(all_entries)
     for first, words in xj.items():
         shards[f"{ord(first) >> 8:x}"][first]["xj"] = dict(sorted(words.items()))
+    for first, stems in word_readings_ja(all_entries, JA_VERBS)[0].items():
+        shards[f"{ord(first) >> 8:x}"][first]["xv"] = dict(sorted(stems.items()))
     for c, js in jf.items():
         shards[f"{ord(c) >> 8:x}"][c]["jf"] = js
     if verbose and xj:

@@ -5,6 +5,7 @@ import * as T from "./tree.js";
 import * as C from "./compare.js";
 import * as N from "./notation.js";
 import * as X from "./dict.js";
+import { jaCells, mayHaveNames, splitWords } from "./ja.js";
 
 // ---------------------------------------------------------------- helpers --
 const $ = (s, r = document) => r.querySelector(s);
@@ -619,26 +620,6 @@ function perChar(list, ents, colId, { literary = false, overrides = null, base =
   });
 }
 
-/** Split a line into the words `word(i, L)` knows (it returns a word's data,
- *  or null): [[start, data, length]…]. Longest words are matched from the
- *  start and from the end; the split with fewer pieces wins, and the one from
- *  the end on a tie: 學科學 is 學 + 科學 (o̍h kho-ha̍k), not 學科 + 學. */
-function splitWords(n, word) {
-  const fwd = [], bwd = [];
-  for (let i = 0; i < n;) {
-    let m = null;
-    for (let L = Math.min(8, n - i); L >= 2 && !m; L--) { const p = word(i, L); if (p) m = [i, p, L]; }
-    if (m) { fwd.push(m); i += m[2]; } else i++;
-  }
-  for (let j = n; j > 0;) {
-    let m = null;
-    for (let L = Math.min(8, j); L >= 2 && !m; L--) { const p = word(j - L, L); if (p) m = [j - L, p, L]; }
-    if (m) { bwd.unshift(m); j = m[0]; } else j--;
-  }
-  const pieces = (ws) => ws.length + n - ws.reduce((s, [, , L]) => s + L, 0);
-  return pieces(fwd) < pieces(bwd) ? fwd : bwd;
-}
-
 /** Readings that depend on the word (長城 cháng chéng, 銀行 yín háng), over
  *  the words stored on each character's entry. */
 function wordReadings(list, ents, key = "x") {
@@ -649,123 +630,6 @@ function wordReadings(list, ents, key = "x") {
   });
   for (const [i, p] of words) p.forEach((s, k) => { out[i + k] = s; });
   return out;
-}
-
-// said one way after a name: 札幌駅 さっぽろえき
-const NAME_TAIL = { 駅: "えき", 市: "し", 区: "く", 県: "けん", 氏: "し", 様: "さま" };
-const JA_NAME_MAX = 8;      // longer text without kana is Chinese, not a name
-/** Whether to look for Japanese names in this text. */
-const mayHaveNames = (list) => list.length <= JA_NAME_MAX || list.some((c) => /[ぁ-ヿ]/.test(c));
-
-/** A line as Japanese reads it. A set of kanji is read as a word (今日 きょう,
- *  東京 とうきょう), so a word JMdict has is one cell with its own reading.
- *  Text in Chinese spelling is matched through each character's kanji
- *  spellings (學生 → 学生). `names` (D.jaNames) adds place names, surnames and
- *  people (藻岩 もいわ). Text without kana may be Chinese, so there names count
- *  only when words and names together account for every kanji. A kanji in
- *  neither shows its on'yomi and a kun'yomi: which applies isn't known. */
-function jaCells(list, ents, { overrides = null, base = "", names = null } = {}) {
-  const n = list.length;
-  const spelled = (i, L) => {
-    let out = [""];
-    for (let k = i; k < i + L; k++) {
-      const next = [];
-      for (const pre of out) for (const c of [list[k], ...Array.from(ents[k]?.jf || "")]) if (next.length < 32) next.push(pre + c);
-      out = next;
-    }
-    return out;
-  };
-  const word = (i, L) => {
-    const xj = ents[i]?.xj;
-    if (!xj) return null;
-    const w = spelled(i, L).find((x) => Object.hasOwn(xj, x));
-    return w ? { w, reads: xj[w].split(",") } : null;
-  };
-  const name = (i, L) => {
-    if (!names || !D.isHan(list[i])) return null;
-    for (const w of spelled(i, L)) {
-      const r = names(w), t = r.replace(/^[=?!]+/, "");
-      if (t) return { w, reads: t.split(","), name: true, unclear: r.includes("?"), first: r.includes("!") };
-    }
-    return null;
-  };
-  // a run of kanji that is a person, or a name with a title or 駅, 市…:
-  // 鈴木 + 一郎, 佐藤 + 氏. Looked for before anything else, as a listed name
-  // can end in the middle (鈴木一)
-  const surname = (i, L) => {
-    const w = spelled(i, L).find((x) => names(x).startsWith("="));
-    return w ? (names(w).length > 1 ? name(i, L) : word(i, L)) : null;
-  };
-  const given = (i, L) => {
-    const w = spelled(i, L).find((x) => names("*" + x));
-    return w ? { w, reads: names("*" + w).replace("?", "").split(","), name: true, unclear: names("*" + w).includes("?") } : null;
-  };
-  const person = (a, b) => {
-    if (word(a, b - a) || name(a, b - a)) return [];
-    const c = spelled(b - 1, 1).find((x) => NAME_TAIL[x]), tail = c ? [[b - 1, { w: c, reads: [NAME_TAIL[c]] }, 1]] : [];
-    for (const end of c ? [b, b - 1] : [b]) {
-      const rest = end < b ? tail : [];
-      const alone = rest.length && end - a > 1 && (name(a, end - a) || surname(a, end - a));
-      if (alone) return [[a, alone, end - a], ...rest];
-      for (const L of [3, 2]) {
-        const left = end - a - L, s = left > 0 && left < 4 && surname(a, L), g = s && given(a + L, left);
-        if (g) return [[a, s, L], [a + L, g, left], ...rest];
-      }
-    }
-    return [];
-  };
-  const full = (ws) => list.every((c, i) => !D.isHan(c) || ws.some(([s, , L]) => i >= s && i < s + L));
-  let words = splitWords(n, word);
-  if (names) {
-    const known = [];
-    for (let a = 0; a < n; a++) {
-      let b = a;
-      while (b < n && D.isHan(list[b])) b++;
-      if (b - a > 2) known.push(...person(a, b));
-      a = Math.max(a, b);
-    }
-    const withKnown = (ws) => [...ws.filter(([i, , L]) => !known.some(([s, , l]) => i < s + l && s < i + L)), ...known].sort((x, y) => x[0] - y[0]);
-    if (known.length || !full(words)) {
-      let ws = withKnown(words);
-      if (!full(ws)) ws = withKnown(splitWords(n, (i, L) => word(i, L) || name(i, L)));
-      if (full(ws) || list.some((c) => /[ぁ-ヿ]/.test(c))) words = ws;
-    }
-    // the whole of it is one name (高田馬場 たかだのばば, not 高田 + 馬場)
-    const whole = words.length > 1 && n <= JA_NAME_MAX && name(0, n);
-    if (whole && !whole.unclear) words = [[0, whole, n]];
-    // both an ordinary word and a name: 平野 へいや, as a name ひらの
-    words = words.map(([i, d, L]) => {
-      const m = !d.name && L > 1 ? name(i, L) : null;
-      if (!m) return [i, d, L];
-      if (m.first && !m.unclear) return [i, { ...m, reads: [...new Set([...m.reads, ...d.reads])] }, L];
-      const other = m.reads.filter((r) => !d.reads.includes(r));
-      return [i, other.length ? { ...d, asName: other } : d, L];
-    });
-  }
-  const at = new Map(words.map(([i, d, L]) => [i, { ...d, L }]));
-  const cells = [];
-  for (let i = 0; i < list.length;) {
-    const m = at.get(i), ch = list[i], pos = `${base}${i}`;
-    if (m) {
-      const k = m.unclear ? 2 : 1;                            // no usual reading: show two
-      cells.push({ ch: list.slice(i, i + m.L).join(""), r: { t: m.reads.slice(0, k).join("／"), e: "" }, han: true, pos, how: "word", known: true,
-        word: { spelling: m.w, also: m.reads.slice(k), name: m.name, unclear: m.unclear, asName: m.asName, looked: !!names } });
-      i += m.L;
-      continue;
-    }
-    const e = ents[i], rs = e?.v?.[D.colIdx("Japanese")] || [];
-    // the kun'yomi: the first one on the character's own list, which is in
-    // order of use (見 みる), that Wiktionary also has; its list is alphabetical
-    const on = rs.find((r) => isKata(r.t)), kuns = rs.filter((r) => !isKata(r.t)).map((r) => r.t), att = e?.jt?.k;
-    const kun = (att && (kuns.find((k) => att.includes(k)) || att[0])) || kuns[0] || "";
-    let r = on ? { ...on } : kun ? { t: kun } : null;
-    const o = overrides?.get(pos);
-    if (o) r = { t: o };
-    cells.push({ ch, r, han: D.isHan(ch), pos, poly: !o && rs.length > 1, how: o ? "picked" : "", known: !!e,
-      kun: !o && on ? kun.replace(/[.\-]/g, "") : "", kana: true, looked: !!names });
-    i++;
-  }
-  return cells;
 }
 
 /** What the Japanese line shows: names, other readings, and kanji that are in
@@ -779,16 +643,19 @@ function jaNote(cells) {
   const named = uniq(han.filter((c) => c.word?.name)), sure = named.filter((c) => !c.word.unclear), unsure = named.filter((c) => c.word.unclear);
   if (sure.length) parts.push(`${sure.map((c) => J(c.word.spelling)).join(", ")}: read as ${sure.length > 1 ? "names" : "a name"}, from the Japanese names dictionary (JMnedict).`);
   if (unsure.length) parts.push(`${unsure.map((c) => `${J(c.word.spelling)} is a name read ${esc(c.r.t.split("／").join(" or "))}`).join("; ")}. Which one depends on the place or family.`);
-  if (also.length) parts.push(`Also read: ${also.map((c) => `<span class="han">${esc(c.word.spelling)}</span> ${esc(c.word.also.join("、"))}`).join("; ")}.`);
+  // 降ります: 降る or 降りる, written the same
+  const either = uniq(han.filter((c) => c.word?.form && c.word.unclear));
+  const of = (w, r) => (w.of?.[r] && w.of[r][0] !== w.form[0] ? ` (${w.of[r][0]})` : "");
+  if (either.length) parts.push(`${either.map(({ word: w, r }) => { const [a, b] = r.t.split("／"); return `${J(w.spelling)} can be ${J(a)}${of(w, b) ? ` (${J(w.form[0])})` : ""} or ${J(b + of(w, b))}`; }).join("; ")}. Which one depends on what is meant.`);
+  if (also.length) parts.push(`Also read: ${uniq(also).map(({ word: w }) => `${J(w.spelling)} ${J(w.also.map((r) => r + of(w, r)).join("、"))}`).join("; ")}.`);
   const asName = uniq(han.filter((c) => c.word?.asName));
   if (asName.length) parts.push(`As a name: ${asName.map((c) => `${J(c.word.spelling)} ${esc(c.word.asName.join("、"))}`).join("; ")}.`);
   if (loose.length) {
     const dict = loose[0].looked ? "The Japanese dictionaries here (JMdict, and JMnedict for names) don't" : "The Japanese dictionary (JMdict) doesn't";
-    const ending = cells.some((c, i) => c.han && !c.word && /[ぁ-ゖ]/.test(cells[i + 1]?.ch || ""));
     const cs = `<span class="han">${esc([...new Set(loose.map((c) => c.ch))].join(" "))}</span>`;
     parts.push(loose.length === han.length
       ? `${dict} have this as a word, so its reading isn't known here. Each kanji shows its own on'yomi (カタカナ) and kun'yomi (ひらがな). Names above all are often read with the kun'yomi, or in a way of their own.`
-      : `${cs}: not part of a word ${loose[0].looked ? "or name in the Japanese dictionaries here" : "in the Japanese dictionary (JMdict)"}, so shown with its own on'yomi (カタカナ) and kun'yomi (ひらがな).${ending ? " Verbs and adjectives are only found here in their dictionary form (住む, not 住んで)." : ""}`);
+      : `${cs}: not part of a word ${loose[0].looked ? "or name in the Japanese dictionaries here" : "in the Japanese dictionary (JMdict)"}, so shown with its own on'yomi (カタカナ) and kun'yomi (ひらがな).`);
   }
   return parts.length ? `<p class="min-note">${parts.join(" ")}</p>` : "";
 }
@@ -796,8 +663,11 @@ function jaNote(cells) {
 const CLAUSE_END = /[，,、；;：:。！？!?]/;
 function rubyCell({ ch, r, han, pos, poly, known, word, kun, kana }) {
   // a Japanese word: one reading over all its kanji, each still tappable
-  if (word) return `<span class="ruby word"${word.also.length ? ` title="Also read ${esc(word.also.join("、"))}"` : ""}><span class="rt han${word.also.length ? " poly" : ""}">${esc(r.t)}</span><span class="rb">${D.chars(ch).map((c) =>
+  if (word) {
+    const tip = [word.form && word.form[0] !== word.spelling ? `A form of ${word.form.join(" ")}` : "", word.also.length ? `Also read ${word.also.join("、")}` : ""].filter(Boolean).join(". ");
+    return `<span class="ruby word"${tip ? ` title="${esc(tip)}"` : ""}><span class="rt han${word.also.length ? " poly" : ""}">${esc(r.t)}</span><span class="rb">${D.chars(ch).map((c) =>
     D.isHan(c) ? `<button class="wk" data-ch="${esc(c)}">${esc(c)}</button>` : esc(c)).join("")}</span><span class="en">${esc(jaRoman(r.t))}</span></span>`;
+  }
   if (!han) return `<span class="ruby punct"><span class="rt">&nbsp;</span><span class="rb">${esc(ch)}</span></span>`;
   const rt = r ? `<span class="rt${r.m ? " ml" : ""}${poly ? " poly" : ""}">${esc(r.t)}</span>`
     : `<span class="rt none">—</span>`;
@@ -808,12 +678,13 @@ function rubyCell({ ch, r, han, pos, poly, known, word, kun, kana }) {
   return `<button class="ruby" data-ch="${esc(ch)}"${pos != null ? ` data-pos="${esc(pos)}"` : ""}${tip ? ` title="${esc(tip)}"` : ""}>${rt}<span class="rb">${esc(ch)}</span>${en}</button>`;
 }
 /** Characters with readings above. Punctuation sticks to the character
- *  before it so a line never starts with a comma; with `clauses`, each
+ *  before it so a line never starts with a comma (nor a small kana or ー),
+ *  while other kana can wrap: a verb's ending can be long. With `clauses`, each
  *  clause (，。 …) gets its own line, as poems are usually set. */
 function rubyLine(cells, { clauses = false } = {}) {
   const groups = [];
   for (const c of cells) {
-    if (!c.han && groups.length) groups[groups.length - 1].push(c);
+    if (!c.han && groups.length && !/[ぁ-ヺ]/.test(c.ch.replace(/[ぁぃぅぇぉっゃゅょゎァィゥェォッャュョヮ]/, ""))) groups[groups.length - 1].push(c);
     else groups.push([c]);
   }
   const lines = [[]];

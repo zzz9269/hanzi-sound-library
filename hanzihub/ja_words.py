@@ -25,6 +25,17 @@ _MIXED_WORD = re.compile(f"[{_HAN}][{_HAN}々ぁ-ヿ]{{1,7}}")
 _OLD = {"archaic", "obsolete term", "historical term", "rare term", "dated term"}
 _BAD_R = {"ik", "ok", "sk", "rk"}            # irregular, outdated, search-only, rare kana
 _BAD_K = {"iK", "oK", "sK", "rK"}
+# JMdict's marks put another reading first, or leave the usual one unmarked.
+# Checked against human furigana (Wiktionary's examples) and Tatoeba
+FIRST = {
+    "通り": "とおり どおり", "出来": "でき", "何時": "なんじ いつ", "二度": "にど", "何人": "なんにん", "市場": "しじょう いちば",
+    "故郷": "こきょう ふるさと", "何故": "なぜ", "未だ": "いまだ まだ", "一分": "いっぷん", "二分": "にふん にぶん", "三分": "さんぷん さんぶん",
+    "四分": "よんぷん", "五分": "ごふん ごぶ", "七分": "ななふん", "九分": "きゅうふん",
+    "何分": "なんぷん なにぶん", "二時": "にじ", "相対": "そうたい", "大家": "おおや たいか", "金星": "きんせい", "百歳": "ひゃくさい",
+    "春風": "はるかぜ しゅんぷう", "根元": "ねもと", "一滴": "いってき",
+}
+# read so only in old texts, and in the way of 二年半, 三日間, 日比
+DROP = {"年半", "時中", "間半", "日間", "日比"}
 
 
 def words_of(el) -> list[tuple[str, tuple, list[str]]]:
@@ -74,6 +85,10 @@ def build(src: Path = SRC) -> dict[str, str]:
         for key, rs in cands:
             if key[:2] == best[:2]:              # not the archaic / rare ones as well
                 reads += [r for r in rs if r not in reads]
+        if w in DROP:
+            continue
+        usual = FIRST.get(w, "").split()
+        reads = usual + [r for r in reads if r not in usual]
         out[w] = ",".join(reads[:3])
     return dict(sorted(out.items()))
 

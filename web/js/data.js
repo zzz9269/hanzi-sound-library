@@ -63,8 +63,9 @@ export async function rawEntry(ch) {
   return shard[ch] || null;
 }
 
-// x / xy / xh / xt / xj = word readings (Mandarin, Cantonese, Hokkien, Teochew, Japanese)
-const MAPS = ["v", "i", "n", "w", "l", "x", "xy", "xh", "xt", "xj"];
+// x / xy / xh / xt / xj = word readings (Mandarin, Cantonese, Hokkien, Teochew, Japanese);
+// xv = Japanese verb and adjective stems (ja.js)
+const MAPS = ["v", "i", "n", "w", "l", "x", "xy", "xh", "xt", "xj", "xv"];
 /** Entry for a character with empty columns back-filled from its traditional
  *  form (the dataset is keyed by traditional characters). `from` = the
  *  traditional char used, when any back-fill happened. */
@@ -112,11 +113,13 @@ export const provenance = async (ch) =>
  *  none is clearly the usual one; "!": better known than the ordinary word;
  *  "=": a surname, which a given name ("*一郎") can follow. */
 export async function jaNames(list, ents) {
-  const keys = new Set();
-  list.forEach((c, i) => { if (isHan(c)) for (const x of [c, ...Array.from(ents[i]?.jf || "")]) keys.add((x.codePointAt(0) >> 5).toString(16)); });
-  const got = await Promise.all([...keys].map((k) => getJSON(`n/${k}.json`).catch(() => ({}))));
-  const all = Object.assign({}, ...got);
-  return (w) => (Object.hasOwn(all, w) ? all[w] : "");
+  const key = (c) => c.codePointAt(0) >> 5, got = new Map();
+  list.forEach((c, i) => { if (isHan(c)) for (const x of [c, ...Array.from(ents[i]?.jf || "")]) got.set(key(x), {}); });
+  await Promise.all([...got.keys()].map(async (k) => got.set(k, await getJSON(`n/${k.toString(16)}.json`).catch(() => ({})))));
+  return (w) => {
+    const d = got.get(key(w[0] === "*" ? w.slice(1) : w));
+    return d && Object.hasOwn(d, w) ? d[w] : "";
+  };
 }
 
 /** What each Middle Chinese initial and rhyme became, with counts, and each
