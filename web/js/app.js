@@ -652,7 +652,7 @@ const nfc = (t) => (t || "").normalize("NFC").toLowerCase();
 
 /** "Also written 关 (simplified), 関 (Japan)", and whose readings are here. */
 function formsNote(e, simp) {
-  const KIND = { t: "traditional", j: "Japan", v: "another standard form", o: "usual form" };
+  const KIND = { t: "traditional", j: "Japan", v: "another standard form", o: "main form" };
   const forms = [], add = (f, label, gave) => { if (f && f !== e.ch && !forms.some((x) => x.f === f)) forms.push({ f, label, gave }); };
   if (e.from || D.toTrad(e.ch) !== e.ch) add(D.toTrad(e.ch), "traditional", !!e.from);
   for (const [f, kind, gave] of e.sf || []) add(f, KIND[kind], !!gave);

@@ -84,6 +84,30 @@ def test_simplified_forms_are_left_to_the_app(entries):
     assert "関" not in links and links["關"] == [("関", "j")]
 
 
+def test_a_page_that_says_see_another(entries):
+    entries["盃"], entries["杯"] = entry(man="bēi", ko="배"), entry(man="bēi", nan="poe", mc="pwoj¹")
+    tab = {**TAB, "see": [("盃", "杯"), ("着", "著"), ("藝", "芸")]}
+    links = V.links(entries, IDX, {}, tab)
+    assert links["盃"] == [("杯", "o")] and "杯" not in links
+    assert "着" not in links and "藝" not in links          # the readings must still agree
+
+
+def test_hand_checked_forms_lead_with_the_main_reading(entries):
+    entries["綉"], entries["繡"] = entry(man="tòu xiù"), entry(man="xiù", nan="siù")
+    entries["閑"], entries["閒"] = entry(man="xián", mc="ɣɛn¹"), entry(man="xián jiān", nan="êng hân", mc="kɛn¹")
+    new, _ = V.fill(entries, IDX, {}, TAB)
+    assert col(new["綉"], "Mandarin") == ["xiù", "tòu"] and col(new["綉"], "Hokkien") == ["siù"]
+    assert col(new["閑"], "Hokkien") == ["êng", "hân"] and col(new["閑"], "Middle Chinese (Baxter)") == ["ɣɛn¹"]
+
+
+def test_survey_hokkien_joins_the_other_forms(entries):
+    entries["煅"] = {**entry(man="duàn", nan="toān"), "hs": 1}
+    entries["鍛"] = entry(man="duàn", nan="toàn")
+    new, _ = V.fill(entries, IDX, {}, {**TAB, "std": [["鍛", "煅"]]})
+    assert col(new["煅"], "Hokkien") == ["toàn", "toān"]
+    assert not any("hs" in e for e in (*entries.values(), *new.values()))
+
+
 def test_words_are_found_under_every_form(entries):
     entries["關"]["xh"] = {"關係": "koan hē"}
     new, _ = V.fill(entries, IDX, {}, TAB)

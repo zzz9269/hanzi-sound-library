@@ -11,6 +11,7 @@ Which forms belong together comes from hanzihub/data/kanji_variants.json
     std    Taiwan's and Hong Kong's forms (OpenCC), Unihan's Z variants
     simp   other simplified forms → traditional (OpenCC, Unihan)
     loose  Unihan's semantic variants that two dictionaries or more give
+    see    pages on Wiktionary that say "a form of X, see there" (盃 → 杯)
 
 A form can also be an old character in its own right (芸 yún is not 藝 yì), so
 the readings have to agree:
@@ -18,6 +19,7 @@ the readings have to agree:
 * jp, std: a shared Mandarin reading, and no conflict in Middle Chinese. A
   Japanese form with neither a shared reading nor any Middle Chinese of its
   own (伝 for 傳) is linked too: nothing else is known about it.
+* see: as jp and std, but only the character that sends you on is filled in.
 * simp, loose: the main Mandarin reading, Cantonese and Korean agree, and one
   side has no Middle Chinese reading at all. Only that side is filled in, and
   never from its own simplified form (颱 isn't 台). Where both sides have one,
@@ -43,6 +45,10 @@ NOT_SAME = {frozenset(p) for p in ("她他", "氯綠", "諮嗞", "瀕濱", "磁�
 # Japan's (and often Hong Kong's) form, though an older 証 "admonish" existed.
 # Its Korean and Middle Chinese are that word's: the other form's go in instead
 SURE = {("証", "證")}
+# Lesser forms → the main one, where an old dictionary's reading of the lesser
+# form (or its missing from the tables) hides that they are one character
+SAME = {"銹": "鏽", "綳": "繃", "閑": "閒", "譭": "毀", "榦": "幹", "翫": "玩", "鈡": "鐘", "垻": "壩",
+        "孃": "娘", "凈": "淨", "綉": "繡"}
 # On'yomi of an older character that looks like the Japanese form: 虫 キ is
 # 虺's word, not 蟲. They stay with the Japanese form and don't move over.
 OTHER_WORD = {"万": "モク ボク", "虫": "ケ キ", "亘": "ガン セン カン", "灯": "チョウ テイ", "県": "キョウ",
@@ -111,6 +117,17 @@ def links(entries: dict, colidx: dict, s2t: dict, tab: dict | None = None) -> di
         for x, y in ((a, b), (b, a)):
             if R.list(y, "Mandarin")[0] in R.list(x, "Mandarin"):
                 out[x].append((y, "v"))
+    for a, b in SAME.items():
+        if a in entries and b in entries and a not in s2t and frozenset((a, b)) not in done:
+            done.add(frozenset((a, b)))
+            out[a].append((b, "o"))
+    for a, b in tab.get("see", ()):
+        if (a not in entries or b not in entries or a in s2t or frozenset((a, b)) in done | NOT_SAME
+                or not R.share_mandarin(a, b) or R.clash(a, b, MC)
+                or R.list(b, "Mandarin")[0] not in R.list(a, "Mandarin")):
+            continue
+        done.add(frozenset((a, b)))
+        out[a].append((b, "o"))
     for kind in ("simp", "loose"):
         for a, b in tab.get(kind, ()):
             if a not in entries or b not in entries or frozenset((a, b)) in done | NOT_SAME or not R.same_mandarin(a, b):
@@ -151,7 +168,7 @@ def _merge_types(mine: dict | None, theirs: dict | None, form: str) -> dict | No
 
 
 def fill(entries: dict, colidx: dict, s2t: dict, tab: dict | None = None) -> tuple[dict, dict]:
-    """New entries for the linked forms, and ``{form: {column id: other form}}``
+    """Uses up the "hs" flag (Hokkien known only from the dialect survey). New entries for the linked forms, and ``{form: {column id: other form}}``
     for the columns that came from another one. Each new entry has "sf", its
     other forms as ``[form, kind, 1 if it gave anything]``."""
     L = links(entries, colidx, s2t, tab)
@@ -186,6 +203,16 @@ def fill(entries: dict, colidx: dict, s2t: dict, tab: dict | None = None) -> tup
                     a, b = _by_col(src, "v", k) or [], e["v"].get(k) or []
                     if (both := _union(a, b)) != b:
                         e["v"][k], gave = both, True
+                elif e.get("hs") and ids[k] == "Hokkien" and kind != "j" and not src.get("hs"):
+                    # 煅 has only the survey's toān; 鍛 has the dictionary's toàn
+                    a, b = _by_col(src, "v", k) or [], e["v"].get(k) or []
+                    if (both := _union(a, b)) != b:
+                        e["v"][k], gave = both, True
+                elif SAME.get(c) == o and k in spoken:
+                    # 綉 is read xiù like 繡; its rare tòu comes after
+                    a, b = _by_col(src, "v", k) or [], e["v"].get(k) or []
+                    if a and b and b[0]["t"] != a[0]["t"] and a[0]["t"] in {r["t"] for r in b}:
+                        e["v"][k] = sorted(b, key=lambda r: r["t"] != a[0]["t"])
             if kind in "jv":
                 jt = _merge_types(e.get("jt"), src.get("jt"), o)
                 if jt != e.get("jt"):
@@ -198,6 +225,8 @@ def fill(entries: dict, colidx: dict, s2t: dict, tab: dict | None = None) -> tup
                 e.pop(f)
         e["sf"] = sf
         new[c], taken[c] = e, got
+    for e in (*entries.values(), *new.values()):
+        e.pop("hs", None)
     return new, taken
 
 

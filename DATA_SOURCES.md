@@ -13,7 +13,7 @@ listed here.
 | Source | Used for | Where it comes from | Terms |
 |---|---|---|---|
 | Unicode **Unihan** database | Mandarin, Cantonese, Tang, Japanese, Korean, Vietnamese, fanqie, definitions, phonetic series | <https://www.unicode.org/charts/unihan.html> | Unicode License v3 |
-| **Wiktionary** (zh-pron, dial-pron, glyph origin, etymology; also fetched live by the app) | Sinitic romanisations, 39 dial-pron localities | <https://en.wiktionary.org> | CC BY-SA 4.0 |
+| **Wiktionary** (zh-pron, dial-pron, glyph origin, etymology; also fetched live by the app) | Sinitic romanisations, 39 dial-pron localities. Where no Hokkien spelling is recorded, the Taipei survey's IPA is spelled in Pe̍h-ōe-jī | <https://en.wiktionary.org> | CC BY-SA 4.0 |
 | Old Min: Manila Hokkien (early 1600s), Zhangpu Hokkien (1837), Fuzhou 戚林八音 (c. 1600), via **MCPDict** | recorded historical readings (`1604馬尼拉漳州`, `1837漳浦`, `1600福州`) | <https://github.com/osfans/MCPDict> | as MCPDict above; sources it names: 《近四百年来漳州方言的语音演变》, 《十六、七世紀之間呂宋的漳州方言》, 《19世纪闽南话的语音与词汇：传教士文献研究》, 字統网 |
 | **Wiktionary** readings tagged `sg`, plus 17 words from **Wikipedia**'s [Singaporean Hokkien](https://en.wikipedia.org/wiki/Singaporean_Hokkien) | Singaporean Hokkien: about 440 characters and 2,700 words (`data/raw/wiktionary/singapore.json`); the table with the general and worked-out readings is `data/singapore.json`, made by `hanzihub/singapore.py` | <https://en.wiktionary.org/wiki/Category:Singapore_Hokkien> | CC BY-SA 4.0 |
 | Kwok (2018: 180–203), via **Wiktionary**'s [Proto-Southern Min appendix](https://en.wiktionary.org/wiki/Appendix:Proto-Southern_Min_reconstructions) | Proto-Southern-Min forms (`data/gold/proto_southern_min_kwok.tsv`) | as linked | CC BY-SA 4.0 |

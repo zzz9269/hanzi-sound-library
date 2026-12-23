@@ -32,6 +32,11 @@ UA = ("hanzi-sound-library/1.0 (https://github.com/zzz9269/hanzi-sound-library; 
 BATCH = 50
 
 
+# {{zh-see|杯|v}}: "盃 is a variant form of 杯. For pronunciation, see there."
+# Only the kinds that mean the same character written differently
+_SEE = re.compile(r"\{\{zh-see\|([^|{}]+)(?:\|([^|{}]*))?[^{}]*\}\}")
+SEE_VARIANT = {"", "v", "vt", "var", "a", "o", "sv", "rocsv"}
+
 MIN_RAW_KEYS = ("mn", "mn_note", "mn-t", "mn-t_note")
 
 
@@ -59,7 +64,8 @@ def _templates(text: str, name: str) -> list[str]:
 def parse_zhpron(wikitext: str) -> dict:
     """``{column: romanisation}`` from a page's wikitext (same rules as the
     live ``scrapers.fetch_wiktionary_readings``), merged over every zh-pron
-    on the page. ``_min`` keeps the raw Min parameters per template (with
+    on the page. A page that sends the reader to one other character, as a
+    form of it, has that character as ``_see``. ``_min`` keeps the raw Min parameters per template (with
     their place codes and vernacular/literary notes) so the web build can
     pick Taiwanese Hokkien and Swatow Teochew readings."""
     from ..scrapers import (_HTML_COMMENT_RE, _ZHPRON_COL, _clean_zhpron,
@@ -98,6 +104,9 @@ def parse_zhpron(wikitext: str) -> dict:
             raw_min.append(mr)
     if raw_min:
         out["_min"] = raw_min
+    see = {(m[1].strip(), (m[2] or "").strip()) for m in _SEE.finditer(text)}
+    if len(see) == 1 and (s := see.pop())[1] in SEE_VARIANT and len(s[0]) == 1:
+        out["_see"] = s[0]
     return out
 
 

@@ -408,6 +408,62 @@ def shantou_ipa_to_pengim(ipa: str) -> str:
     return f"{ini}{rime}{'n' if nasal and not coda else ''}{coda}{tone}"
 
 
+# Taipei dialect-survey IPA → POJ, for characters Wiktionary gives no Hokkien for
+_POJ_INITIALS = [("tsʰ", "chh"), ("ts", "ch"), ("dz", "j"), ("pʰ", "ph"), ("tʰ", "th"), ("kʰ", "kh"), ("ŋ", "ng"),
+                 *((c, c) for c in "pbmtnlskh"), ("g", "g")]
+_POJ_RIMES = {"ien": "ian", "iet": "iat", "iɛn": "ian", "iɛt": "iat", "iɪŋ": "eng", "iɪk": "ek", "iŋ": "eng", "ik": "ek", "ue": "oe", "ua": "oa", "uai": "oai",
+              "uan": "oan", "uat": "oat", "uaŋ": "oang"}
+_TAIPEI_TONES = {("˦˦", 0): "", ("˥˧", 0): "\u0301", ("˩˩", 0): "\u0300", ("˨˦", 0): "\u0302",
+                 ("˧˧", 0): "\u0304", ("˧˨", 1): "", ("˦", 1): "\u030d"}
+
+
+# The survey's reading under these is another word's: 朮 phòe is "wood shavings"
+# (柿), not the herb
+SURVEY_OTHER_WORD = {"朮", "諏"}
+
+
+def taipei_ipa_to_poj(ipa: str) -> str:
+    """Taipei survey IPA syllable (``tsʰiũ˨˦``, ``tʰan˩˩``, ``tioʔ˦``) → POJ
+    (``chhiûⁿ``, ``thàn``, ``tio̍h``); ``""`` if it doesn't parse cleanly."""
+    m = re.fullmatch(r"([^˥˦˧˨˩]+)([˥˦˧˨˩]+)", unicodedata.normalize("NFD", (ipa or "").strip()).replace("ɡ", "g"))
+    if not m:
+        return ""
+    nasal = "\u0303" in m[1]
+    seg = re.sub("[\u0303\u0329\u030d\u0361\u031a]", "", m[1])     # nasal, syllabic, tie, unreleased
+    ini = ""
+    for a, b in _POJ_INITIALS:
+        if seg.startswith(a) and len(seg) > len(a) and seg[len(a):] != "ʔ":
+            ini, seg = b, seg[len(a):]
+            break
+    stop = "ʔ" if seg.endswith("ʔ") else ""
+    seg = seg[:-1] if stop else seg
+    checked = int(bool(stop) or seg[-1:] in ("p", "t", "k"))
+    tone = _TAIPEI_TONES.get((m[2], checked))
+    if tone is None or not re.fullmatch(r"[iu]?[aeiouɔɛɪ][iu]?[mnŋptk]?|[mŋ]", seg):
+        return ""
+    if stop and seg in _POJ_RIMES or not stop:
+        seg = _POJ_RIMES.get(seg, seg)
+    if re.search("[ɛɪ]", seg):
+        return ""
+    if nasal:                               # b, l and g are m, n and ng before a nasal vowel
+        ini = {"b": "m", "l": "n", "g": "ng"}.get(ini, ini)
+    seg = seg.replace("ŋ", "ng")
+    marked = nasal and ini not in ("m", "n", "ng")          # hòⁿ, but ngó͘
+    if seg.endswith("ɔ"):
+        seg = seg[:-1] + ("o" if marked else "o\u0358")
+    seg = seg.replace("ɔ", "o")
+    # POJ marks the a, else the o or e, else the u of iu / ui
+    at = next((seg.index(v) for v in ("a", "e", "o") if v in seg), None)
+    if seg.startswith("oa") or seg.startswith("oe"):
+        at = 1 if len(seg) > 2 else 0 if not checked else 1
+    if at is None:
+        at = seg.index("u") if "u" in seg else 0
+    out = ini + seg[:at + 1] + tone + seg[at + 1:]
+    if stop:
+        out += "h"
+    return unicodedata.normalize("NFC", out + ("ⁿ" if marked else ""))
+
+
 def xlsx_to_pengim(r: str) -> str:
     """The Teochew spreadsheet's spelling → Peng'im where it is unambiguous:
     it writes ``e`` for ê and ``au`` for ao (it also writes ``u`` for the ɯ
@@ -432,9 +488,16 @@ def min_column(col, zh, bucket, ds_roms, wikt_roms):
     raw = (zh or {}).get("_min") or []
     if col == "Hokkien":
         loc = [a for a in _alts(bucket.get("dial:Min-Taipei", "")) if ak.has_ipa(a)]
-        picked = taiwanese_readings(raw)
-        return ([(r, False, k) for r, k in picked] if picked else None,
-                list(dict.fromkeys(loc)), False)
+        picked = [(r, False, k) for r, k in taiwanese_readings(raw)]
+        # nothing recorded: the Taipei survey, spelled in POJ
+        if not picked and all(ml for _, ml in wikt_roms):
+            poj = [taipei_ipa_to_poj(a) for a in loc]
+            if not loc:                     # other recorded IPA, if all of it is in that notation
+                poj = [taipei_ipa_to_poj(_HAN_NOTE.sub("", a)) for a in _alts(bucket.get("Hokkien", ""))
+                       if ak.has_ipa(a) and not a.endswith("[ML]")]
+                poj = poj if all(poj) else []
+            picked = [(c, False, "") for c in dict.fromkeys(poj) if c]
+        return picked or None, list(dict.fromkeys(loc)), False
     loc = [a for a in _alts(bucket.get("dial:Min-Shantou", "")) if ak.has_ipa(a)]
     loc = _drop_chaozhou_doublets(list(dict.fromkeys(loc)), r"([iu])e(ŋ|k)", r"\1a\2")
     picked = swatow_readings(raw)
@@ -679,6 +742,8 @@ def build_entry(ch, bucket, zh, meta, rank, data, colidx, proto_min, uh=None):
     k = [m.get("strokes") or 0, m.get("radical") or 0, rank or 0]
     if any(k):
         e["k"] = k
+    if ch in SURVEY_OTHER_WORD:
+        bucket = {k: x for k, x in bucket.items() if k not in ("Hokkien", "dial:Min-Taipei")}
     v, ipa, notes, wik = {}, {}, {}, {}
     for col in SINITIC:
         val, rom_w = bucket.get(col, ""), (zh or {}).get(col, "")
@@ -725,6 +790,8 @@ def build_entry(ch, bucket, zh, meta, rank, data, colidx, proto_min, uh=None):
         labels, unverified = {}, False
         if col in ("Hokkien", "Teochew"):
             picked, loc_ipa, unverified = min_column(col, zh, bucket, ds_roms, roms)
+            if col == "Hokkien" and picked and not taiwanese_readings((zh or {}).get("_min") or []):
+                e["hs"] = 1                 # from the survey: variants.fill reads and drops this
             if picked is not None:
                 roms = [(r, ml) for r, ml, _ in picked]
                 labels = {r: k for r, _, k in picked if k}
@@ -995,12 +1062,29 @@ def kanji_alone_ja(entries: dict) -> dict[str, dict[str, str]]:
     return {c: m.get(c) or next(iter(m.values())) for c, m in by.items()}
 
 
+class _Words(defaultdict):
+    """``{first: {spelling: reading}}``. Two words can share a simplified
+    spelling (反復, 反覆 → 反复): one that doesn't just read like its characters
+    goes before one that does."""
+
+    def __init__(self):
+        super().__init__(dict)
+        self.plain = set()
+
+    def put(self, spelled: str, sy: list[str], firsts: list):
+        plain = [unicodedata.normalize("NFC", f or "").lower() for f in firsts] == [s.lstrip("~") for s in sy]
+        if plain and spelled in self[spelled[0]] and spelled not in self.plain:
+            return
+        (self.plain.add if plain else self.plain.discard)(spelled)
+        self[spelled[0]][spelled] = " ".join(sy)
+
+
 def word_readings_yue_nan(entries: dict, colidx: dict, nan: dict | None = None) -> dict[str, dict]:
     """Context readings for Cantonese and Taiwanese Hokkien, like
-    ``word_pinyin``: ``{"xy": {first: {word: "hong4 zoeng2"}}, "xh": {...}}``,
-    kept only where a word's reading differs from its characters' first
-    readings (行長 hong4 zoeng2, not haang4 zoeng2). Simplified spellings of
-    each word are added too, so simplified text is read the same way.
+    ``word_pinyin``: ``{"xy": {first: {word: "hong4 zoeng2"}}, "xh": {...}}``.
+    Simplified spellings of each word are added too, so simplified text is read
+    the same way. drop_plain_words then takes out those that read like their
+    characters.
     ``nan``, if given, collects every word's Hokkien forms, Taiwan's first."""
     if not ZH_WORDS.exists():
         return {"xy": {}, "xh": {}}
@@ -1021,18 +1105,15 @@ def word_readings_yue_nan(entries: dict, colidx: dict, nan: dict | None = None) 
         sy = [unicodedata.normalize("NFC", x).lower() for x in re.split(r"[-\s]+", form) if x]
         return sy if sy and not any(re.search(r"[\d.,;()]", x) for x in sy) else None
 
-    out = {"xy": defaultdict(dict), "xh": defaultdict(dict)}
+    out = {"xy": _Words(), "xh": _Words()}
 
     def store(key, w, sy, k):
-        cs = list(w)
-        if len(sy) != len(cs):
+        if len(sy) != len(w):
             return
-        firsts = [(reads(c, k) or [None])[0] for c in cs]
-        if [unicodedata.normalize("NFC", f or "").lower() for f in firsts] == sy:
-            return
+        firsts = [(reads(c, k) or [None])[0] for c in w]
         for spelled in {w, ak.t2s_text(w)}:
-            if len(spelled) == len(cs):
-                out[key][spelled[0]][spelled] = " ".join(sy)
+            if len(spelled) == len(w):
+                out[key].put(spelled, sy, firsts)
 
     for w, d in words.items():
         if not 2 <= len(w) <= 8 or not all(_HAN_CHAR.fullmatch(c) for c in w):
@@ -1049,7 +1130,9 @@ def word_readings_yue_nan(entries: dict, colidx: dict, nan: dict | None = None) 
               or [f for f, t in forms if t == "tv"])
         pool = tw or [f for f, _ in forms]
         abroad = not tw and any(t == "x" for _, t in forms)
-        owns = [[unicodedata.normalize("NFC", r).lower() for r in reads(c, hi)] for c in w]
+        # (a reading only the dialect survey has doesn't choose between them)
+        owns = [[] if entries.get(c, {}).get("hs") else
+                [unicodedata.normalize("NFC", r).lower() for r in reads(c, hi)] for c in w]
         best, score = None, -1
         for f in pool:
             sy = syl_nan(f)
@@ -1103,8 +1186,8 @@ def word_readings_teochew(entries: dict, colidx: dict) -> dict[str, dict]:
     """Teochew (Swatow) readings in context, like ``xh`` for Hokkien:
     ``{"xt": {first: {word: "kuai˨˩˧ lag˦"}}}``. A word's form is used only
     when every syllable is one of its character's own Swatow readings, so the
-    word plays and respells like its characters; kept only where it differs
-    from their first readings (樂 is ghaoh8 "music" first, lag8 in 快樂)."""
+    word plays and respells like its characters (樂 is ghaoh8 "music" first,
+    lag8 in 快樂)."""
     if not DICT_ZH.exists():
         return {"xt": {}}
     ti = str(colidx["Teochew"])
@@ -1114,7 +1197,7 @@ def word_readings_teochew(entries: dict, colidx: dict) -> dict[str, dict]:
         v = e.get("v", {})
         return [unicodedata.normalize("NFC", r["t"]).lower() for r in (v.get(int(ti)) or v.get(ti) or [])]
 
-    out = defaultdict(dict)
+    out = _Words()
     with gzip.open(DICT_ZH, "rt", encoding="utf-8") as f:
         for line in f:
             if '"t":[' not in line:
@@ -1131,11 +1214,8 @@ def word_readings_teochew(entries: dict, colidx: dict) -> dict[str, dict]:
                 disp = [_swatow(x, o) for x, o in zip(sy, owns)]
                 if not all(disp):
                     continue        # a reading the characters don't have
-                if disp != [o[0] for o in owns]:
-                    spellings = {w} | {a[0] for a in e.get("a", [])
-                                       if a[1] == "simplified" and len(a[0]) == len(w)}
-                    for sp in spellings:
-                        out[sp[0]][sp] = " ".join(disp)
+                for sp in {w} | {a[0] for a in e.get("a", []) if a[1] == "simplified" and len(a[0]) == len(w)}:
+                    out.put(sp, disp, [o[0] for o in owns])
                 break
     return {"xt": out}
 
@@ -1150,8 +1230,7 @@ def word_readings_singapore(entries: dict, colidx: dict, nan: dict | None = None
     first): the one closest to how Singapore reads the characters (火山
     hóe-soaⁿ, where Taiwan's first is hé-soaⁿ). With Singapore's own words
     hidden a quarter at a time, that found 90.5% of them (Taiwan's form
-    85.5%). These are marked "~" (東方 "~tang ~hong") and kept only where they
-    differ from the characters' first readings."""
+    85.5%). These are marked "~" (東方 "~tang ~hong")."""
     gi = colidx[singapore.COLUMN]
 
     def own(c):
@@ -1162,18 +1241,18 @@ def word_readings_singapore(entries: dict, colidx: dict, nan: dict | None = None
         rows = SINGAPORE["chars"].get(c) or []
         return next(((.6 if r[1] else 1) - .1 * i for i, r in enumerate(rows) if r[0] == x), 0)
 
-    out = defaultdict(dict)
+    out = _Words()
     for w, forms in (nan or {}).items():
         # a few have a stray neutral-tone mark in a syllable (呢 "--neh")
         forms = [f for f in forms if all(s[:1].isalpha() for s in f)]
         if not forms:
             continue
         sy = max(forms, key=lambda f: sum(map(fits, w, f)))
-        if w in SINGAPORE["words"] or [own(c)[:1] for c in w] == [[s] for s in sy]:
+        if w in SINGAPORE["words"]:
             continue
         for spelled in {w, ak.t2s_text(w)}:
             if len(spelled) == len(w):
-                out[spelled[0]][spelled] = " ".join("~" + s for s in sy)
+                out.put(spelled, ["~" + s for s in sy], [(own(c) or [None])[0] for c in w])
     for w, forms in SINGAPORE["words"].items():
         if not 2 <= len(w) <= 8 or not all(_HAN_CHAR.fullmatch(c) for c in w):
             continue
@@ -1187,6 +1266,41 @@ def word_readings_singapore(entries: dict, colidx: dict, nan: dict | None = None
             if len(spelled) == len(w):
                 out[spelled[0]][spelled] = " ".join(best)
     return {"xg": out}
+
+
+def drop_plain_words(entries: dict, colidx: dict, s2t: dict) -> int:
+    """Take out the words that read just as their characters' first readings
+    would in the app (行長 hong4 zoeng2 stays: 行 alone is haang4). Run last, on
+    each spelling as it stands: 台子 stays though 檯子 goes, since 台 alone is
+    ji4. Words recorded for Singapore all stay."""
+    n = 0
+    nfc = lambda s: unicodedata.normalize("NFC", s).lower()
+    for m, col in (("xy", "Cantonese"), ("xh", "Hokkien"), ("xt", "Teochew"), ("xg", singapore.COLUMN)):
+        k, firsts = colidx[col], {}
+
+        def first(c):
+            if c not in firsts:
+                es = [entries.get(x) or {} for x in dict.fromkeys((c, s2t.get(c, c)))]
+                rs = next((r for f in ("v", "i") for e in es if (r := _col(e, f, k))), None)
+                firsts[c] = nfc(rs[0]["t"]) if rs else None
+            return firsts[c]
+
+        for e in entries.values():
+            for w, r in list((e.get(m) or {}).items()):
+                sy = r.split()
+                if m == "xg" and not all(s.startswith("~") for s in sy):
+                    continue
+                if [nfc(s.lstrip("~")) for s in sy] == [first(c) for c in w]:
+                    del e[m][w]
+                    n += 1
+            if m in e and not e[m]:
+                del e[m]
+    return n
+
+
+def _col(e: dict, f: str, k: int):
+    d = e.get(f) or {}
+    return d.get(k) or d.get(str(k))
 
 
 # definitions that only point at another character ("(same as 嘛)")
@@ -1370,7 +1484,8 @@ def build(out: Path = OUT, verbose=True):
         t = ak.s2t_text(ch)
         if t != ch and len(t) == 1 and t in data:
             s2t[ch] = t
-    filled, taken = variants.fill(all_entries, colidx, s2t)
+    see = [(c, z["_see"]) for c, z in zh.items() if z.get("_see")]
+    filled, taken = variants.fill(all_entries, colidx, s2t, {**variants.table(), "see": see})
     for c, e in filled.items():
         all_entries[c] = shards[f"{ord(c) >> 8:x}"][c] = e
         rows = [[col, r, f"{s} · under {o}", *rest] for col, o in taken[c].items()
@@ -1382,6 +1497,9 @@ def build(out: Path = OUT, verbose=True):
         print(f"[web] {sum(map(bool, taken.values())):,} characters filled in from another form of themselves")
     all_entries = {c: e for d in shards.values() for c, e in d.items()}
     variants.fill_words(all_entries)
+    gone = drop_plain_words(all_entries, colidx, s2t)
+    if verbose:
+        print(f"[web] {gone:,} words left out: they read like their characters")
     xj, jf = word_readings_ja(all_entries)
     for first, words in xj.items():
         shards[f"{ord(first) >> 8:x}"][first]["xj"] = dict(sorted(words.items()))

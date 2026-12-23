@@ -89,7 +89,10 @@ def test_unrecorded_words_follow_general_hokkien():
     xg2 = build_web.word_readings_singapore({}, col, {"火山": [["hé", "soaⁿ"], ["hóe", "soaⁿ"]]})["xg"]
     assert xg2["火"]["火山"] == "~hóe ~soaⁿ"
     assert "姣" not in build_web.word_readings_singapore({}, col, {"姣呢": [["hiâu", "⁻neh"]]})["xg"]
-    assert "人" not in xg.get("人", {})                 # the same as its first reading
+    every = {c: {**entries.get(c, {}), "xg": dict(ws)} for c, ws in xg.items()}
+    col3 = {**col, "Cantonese": 2, "Teochew": 3}
+    build_web.drop_plain_words(every, col3, {})
+    assert "人" not in every["人"].get("xg", {})         # the same as its first reading
 
 
 def test_very_common_variants_have_readings():

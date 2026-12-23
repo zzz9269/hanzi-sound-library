@@ -164,6 +164,16 @@ def test_min_only_word_does_not_lead():
     assert [r for r, _ in tw[:2]] == ["tōe", "tē"] and tw[-1][0] == "tī"
 
 
+def kept(ents, key, words, cols, s2t={}):
+    """The words left once those that read like their characters are out."""
+    col = {"Mandarin": 90, "Cantonese": 91, "Hokkien": 92, "Teochew": 93, bw.singapore.COLUMN: 94, **cols}
+    ents = {c: dict(e) for c, e in ents.items()}
+    for c, ws in words.items():
+        ents.setdefault(c, {})[key] = dict(ws)
+    bw.drop_plain_words(ents, col, s2t)
+    return {c: e[key] for c, e in ents.items() if key in e}
+
+
 def test_teochew_word_readings(tmp_path, monkeypatch):
     """快樂 reads 樂 as lag8, not its first reading ghaoh8 ("music"); a
     Chaozhou-city spelling counts as the Swatow reading it stands for
@@ -183,7 +193,7 @@ def test_teochew_word_readings(tmp_path, monkeypatch):
     ents = {"快": {"v": {"0": t("kuai˨˩˧")}}, "樂": {"v": {"0": t("ghaoh˦", "ngaoh˦", "lag˦")}},
             "音": {"v": {"0": t("im˧˧")}}, "發": {"v": {"0": t("huag˨")}},
             "展": {"v": {"0": t("diang˥˨")}}}
-    xt = bw.word_readings_teochew(ents, {"Teochew": 0})["xt"]
+    xt = kept(ents, "xt", bw.word_readings_teochew(ents, {"Teochew": 0})["xt"], {"Teochew": 0}, {"乐": "樂"})
     assert xt["快"] == {"快樂": "kuai˨˩˧ lag˦", "快乐": "kuai˨˩˧ lag˦"}
     assert "發" not in xt             # huag diang are already the first readings
     assert "音" not in xt and "樂" not in xt
@@ -208,7 +218,7 @@ def test_hokkien_word_reading_prefers_general_taiwanese(tmp_path, monkeypatch):
             "水": {"v": {"0": t("chúi")}}, "果": {"v": {"0": t("kó")}}, "子": {"v": {"0": t("chí")}},
             "親": {"v": {"0": t("chhin")}}, "情": {"v": {"0": t("chêng", "chiâⁿ")}},
             "五": {"v": {"0": t("gō͘")}}, "狗": {"v": {"0": t("káu")}}, "犅": {"v": {}}}
-    xh = bw.word_readings_yue_nan(ents, {"Cantonese": 1, "Hokkien": 0})["xh"]
+    xh = kept(ents, "xh", bw.word_readings_yue_nan(ents, {"Cantonese": 1, "Hokkien": 0})["xh"], {"Cantonese": 1, "Hokkien": 0})
     assert xh["大"]["大學"] == "tāi ha̍k"
     assert "水" not in xh and "果" not in xh   # chúi kó, kó chí: the first readings
     assert xh["親"]["親情五"] == "chhin chiâⁿ gō͘"
@@ -222,3 +232,68 @@ def test_zh_words_tags():
     assert poj_tag({"Hokkien", "POJ", "Kaohsiung"}, {"Tamsui"}) == "tw"
     assert poj_tag({"Min-Nan", "Hokkien", "POJ", "Quanzhou"}, set()) == "x"
     assert poj_tag({"Min-Nan", "Hokkien", "POJ"}, set()) == ""
+
+
+@pytest.mark.parametrize("ipa,poj", [
+    ("tʰan˩˩", "thàn"), ("tsʰiũ˨˦", "chhiûⁿ"), ("tioʔ˦", "tio̍h"), ("hue˥˧", "hóe"), ("ue˧˧", "ōe"),
+    ("kuan˦˦", "koan"), ("kuai˥˧", "koái"), ("tsui˥˧", "chúi"), ("kiu˥˧", "kiú"), ("ɡɔ̃˥˧", "ngó͘"),
+    ("laũ˧˧", "nāu"), ("hɔ̃˩˩", "hòⁿ"), ("hɔ˥˧", "hó͘"), ("liɪŋ˨˦", "lêng"), ("lɔk̚˦", "lo̍k"), ("t͡siɪk̚˧˨", "chek"),
+    ("ŋ̍˥˧", "ńg"), ("sŋ̍˦˦", "sng"), ("m̩˧˧", "m̄"), ("tien˦˦", "tian"), ("d͡zim˧˧", "jīm"), ("ua˥˧", "óa"),
+    ("he˥˥˦", ""), ("tian", ""),                       # not the survey's tones
+])
+def test_taipei_survey_in_poj(ipa, poj):
+    assert bw.taipei_ipa_to_poj(ipa) == poj
+
+
+def test_survey_spellings_only_where_wiktionary_has_none():
+    bucket = {"dial:Min-Taipei": "tʰan˩˩"}
+    assert bw.min_column("Hokkien", {}, bucket, [], [])[0] == [("thàn", False, "")]
+    zh = {"_min": [{"mn": "tw:thàn/thoàn"}]}
+    assert [r for r, *_ in bw.min_column("Hokkien", zh, bucket, [], [])[0]] == ["thàn", "thoàn"]
+
+
+def test_other_ipa_is_spelled_only_when_all_of_it_can_be():
+    pick = lambda v: bw.min_column("Hokkien", {}, {"Hokkien": v}, [], [])[0]
+    assert [r for r, *_ in pick("tioʔ˦ | tiɔk˦")] == ["tio̍h", "tio̍k"]
+    assert pick("tioʔ˦ | kau˧˥") is None and pick("pue˦˦[ML]") is None
+
+
+def test_see_another_character():
+    assert parse_zhpron("==Chinese==\n{{zh-see|杯|v}}") == {"_see": "杯"}
+    assert "_see" not in parse_zhpron("{{zh-see|幹|v}} {{zh-see|韓|v}}")       # two: which?
+    assert "_see" not in parse_zhpron("{{zh-see|謫|hduo}}")
+
+
+def test_the_survey_never_replaces_a_recorded_spelling():
+    bucket = {"dial:Min-Taipei": "kʰɔ˩˩"}
+    assert bw.min_column("Hokkien", {}, bucket, [], [("ko͘", False)])[0] is None
+    assert bw.min_column("Hokkien", {}, bucket, [], [("kò", True)])[0] == [("khò͘", False, "")]     # predicted
+
+
+def test_plain_words_go_by_the_spelling_the_reader_sees():
+    """檯子 toi4 zi2 needs no entry, but its simplified spelling 台子 does: 台
+    alone is ji4 first. 乐 has no row of its own, so it reads as 樂."""
+    t = lambda *xs: [{"t": x} for x in xs]
+    ents = {"檯": {"v": {0: t("toi4")}}, "台": {"v": {0: t("ji4", "toi4")}}, "子": {"v": {0: t("zi2")}},
+            "樂": {"v": {0: t("lok6")}}, "乐": {}}
+    words = {"檯": {"檯子": "toi4 zi2"}, "台": {"台子": "toi4 zi2"}, "乐": {"乐子": "lok6 zi2"}}
+    assert kept(ents, "xy", words, {"Cantonese": 0}, {"乐": "樂", "台": "臺"}) == {"台": {"台子": "toi4 zi2"}}
+
+
+def test_survey_readings_do_not_choose_a_words_form(tmp_path, monkeypatch):
+    import json
+    src = tmp_path / "zh_words.json"
+    src.write_text(json.dumps({"𥍉目": {"h": [["nih-ba̍k", "gt"], ["liap-ba̍k", "gt"]]}}, ensure_ascii=False), "utf-8")
+    monkeypatch.setattr(bw, "ZH_WORDS", src)
+    ents = {"𥍉": {"v": {0: [{"t": "liap"}]}, "hs": 1}, "目": {"v": {0: [{"t": "ba̍k"}]}}}
+    assert bw.word_readings_yue_nan(ents, {"Cantonese": 1, "Hokkien": 0})["xh"]["𥍉"]["𥍉目"] == "nih ba̍k"
+
+
+def test_words_sharing_a_simplified_spelling():
+    """反復 hoán-ho̍k and 反覆 péng-phak are both 反复: the one its characters
+    don't already give is kept, whichever comes first."""
+    for order in (0, 1):
+        w = bw._Words()
+        put = [lambda: w.put("反复", ["hoán", "ho̍k"], ["péng", "ho̍k"]), lambda: w.put("反复", ["péng", "phak"], ["péng", "phak"])]
+        put[order](), put[1 - order]()
+        assert w["反"]["反复"] == "hoán ho̍k"
