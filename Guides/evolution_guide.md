@@ -74,7 +74,7 @@ today); the dates of the group splits are approximate.
 | Stage | When | Notes |
 |---|---|---|
 | **Old Chinese** 上古 | Shang–Han, reconstructions target **~1000 BCE** | Two leading systems shown: Zhengzhang (2003) and Baxter–Sagart (2014). Had consonant clusters, no tones yet. |
-| **Proto-Min** | split **c. Han** | In Jerry Norman's system: his published forms, plus words worked out here where the everyday readings of at least three of Hokkien, Teochew, Fuzhou and Jian'ou all fit. Most characters have none, on purpose. |
+| **Proto-Min** | split **c. Han** | In Jerry Norman's system: his published forms, plus words worked out here from the everyday readings of nine Min dialects (Hokkien, Teochew, Fuzhou, Fu'an, Jian'ou, Jianyang, Yong'an, Jiangle, Shaowu) where they agree. Most characters have none, on purpose. |
 | **Early Middle Chinese** 中古 | **601 CE** | The *Qieyun* rhyme dictionary is the anchor; readings in Baxter's transcription. |
 | **Late Middle Chinese** | **Tang, 8th–10th c.** | The prestige speech of Chang'an; source of most Sino-Xenic loans. Reading: Stimson (1976, via Unihan) where one exists. |
 | **Modern branches** | crystallised over the **last ~1000 years** | Diverged through the Song–Yuan–Ming as regions developed separately. |

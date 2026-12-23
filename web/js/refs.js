@@ -67,9 +67,10 @@ export function minEvidence(note) {
   if (note.k === "pub") say.push("This is Jerry Norman's own reconstruction, in his notation.");
   else {
     say.push("Worked out here in Jerry Norman's system. Each of his Proto-Min finals and initials turns up in a regular way in each Min dialect, and this is the only combination that fits all the readings listed. Brackets mark what these dialects leave open. Literary readings, borrowed later from northern Chinese, are left out.");
+    if (note.x) say.push(`${note.x.map(esc).join(", ")}: no everyday reading that fits, so ${note.x.length > 1 ? "these may have" : "it may have"} borrowed the word or changed it.`);
     if (note.f) say.push(`The final (vowel and ending) is published for this word: ${citeText(note.f)}.`);
     if (note.i) say.push(`The initial consonant is published for this word: ${citeText(note.i)}.`);
-    if (!note.f && !note.i) say.push("No published reconstruction of this word was found, so treat it as this app's own suggestion.");
+    if (!note.f && !note.i) say.push("No published reconstruction of this word was found, so treat it as this app's own suggestion. It is shown only when at least four dialects from three branches of Min fit, and no more than one doesn't.");
   }
   const refs = [...new Set([note.c, note.f, note.i].filter(Boolean).flatMap(minRefs))];
   return { line, html: `<details class="note pm-why"><summary>Where this comes from</summary>${say.map((t) => `<p>${t}</p>`).join("")}${refs.length ? `<ol>${refs.map((r) => `<li>${esc(r)}</li>`).join("")}</ol>` : ""}</details>` };

@@ -30,7 +30,7 @@ const NODES = [
 
   { id: "pmin", name: "Proto-Min", han: "原始閩語", x: 1, parent: "oc", cols: ["Proto-Min"], kind: "stage", fam: "min",
     era: "split c. Han dynasty", refs: ["ting", "bs33", "norman73"],
-    about: "Min is the one branch that does not descend from Qieyun Middle Chinese: it split off around the Han dynasty and keeps distinctions Middle Chinese had already lost. Forms are in Jerry Norman's system: his own where they are published, otherwise worked out from everyday Min readings that all fit. Words the dialects don't settle have no form here." },
+    about: "Min is the one branch that does not descend from Qieyun Middle Chinese: it split off around the Han dynasty and keeps distinctions Middle Chinese had already lost. Forms are in Jerry Norman's system: his own where they are published, otherwise worked out from everyday readings across the Min dialects. Words the dialects don't settle have no form here." },
   { id: "coastal", name: "Coastal Min", han: "沿海閩語", x: 2, parent: "pmin", kind: "group", fam: "min",
     about: "Norman's Coastal Min: Southern Min and Eastern Min (and Puxian, not shown)." },
   { id: "smin", name: "Southern Min", han: "閩南語", x: 3, parent: "coastal", kind: "group", fam: "min",

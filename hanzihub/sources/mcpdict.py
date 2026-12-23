@@ -107,6 +107,9 @@ _OUT_POINTS: list[tuple[str, str, str, bool]] = [
 ]
 # Sino-Xenic / historical tables (same output directory, special parsers)
 _SX_TABLES = ("越南", "朝鮮", "廣韻")
+# Min dialects read only by hanzihub.reconstruct, as witnesses for Proto-Min: not
+# shown as columns of their own (Jianyang, Fu'an, Jieyang, Yong'an, Jiangle, Shaowu)
+_WITNESS_TABLES = ("建陽", "福安", "揭陽", "永安", "將樂", "邵武")
 
 # ---------------------------------------------------------------------------
 # Hand-vetted raw tables: (local cache name, upstream filename, format,
@@ -191,7 +194,7 @@ def download(*, force: bool = False) -> None:
             dest.write_text(_get(_RAW_BASE + urllib.parse.quote(upstream)),
                             encoding="utf-8")
     names = [p[0] for p in _OUT_POINTS] + list(_SX_TABLES)
-    for name in names:
+    for name in [*names, *_WITNESS_TABLES]:
         dest = OUT_DIR / f"{name}.tsv"
         if force or not dest.exists():
             dest.write_text(_get(_RAW_OUT + urllib.parse.quote(f"{name}.tsv")),
@@ -213,7 +216,7 @@ def download(*, force: bool = False) -> None:
 def missing_files() -> list[str]:
     """Configured tables not yet in the local cache (empty = fully cached)."""
     out = [c for c, *_ in _POINTS if not (MCPDICT_DIR / c).exists()]
-    out += [n for n in [p[0] for p in _OUT_POINTS] + list(_SX_TABLES)
+    out += [n for n in [*(p[0] for p in _OUT_POINTS), *_SX_TABLES, *_WITNESS_TABLES]
             if not (OUT_DIR / f"{n}.tsv").exists()]
     if not TONES_JSON.exists():
         out.append(TONES_JSON.name)
