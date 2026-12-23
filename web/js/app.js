@@ -6,7 +6,7 @@ import * as C from "./compare.js";
 import * as N from "./notation.js";
 import * as X from "./dict.js";
 import { jaCells, mayHaveNames, splitWords } from "./ja.js";
-import { minEvidence, southernMinSource } from "./refs.js";
+import { minEvidence, southernMinEvidence, oldHokkienSource, oldFuzhouSource } from "./refs.js";
 
 // ---------------------------------------------------------------- helpers --
 const $ = (s, r = document) => r.querySelector(s);
@@ -355,10 +355,29 @@ function histRows(e) {
   }
   const sm = g("Proto-Southern-Min"), smn = n("Proto-Southern-Min");
   if (sm.length) {
-    const rs = sm.map((r) => ({ form: r.t }));
-    out.push(simpleRow("Proto-Southern-Min", "原始閩南語", "ancestor of Hokkien and Teochew · Kwok 2018",
-      rs.map((r, i) => `<div class="readings">${reconHTML(r, "psm")}<span class="psm-g">“${esc(smn[i]?.g || "")}”${smn[i]?.q ? " · marked uncertain in the list" : ""}</span></div>`).join("")
-      + southernMinSource() + symbolsFold([["psm", "", rs]])));
+    const rs = sm.map((r) => ({ form: r.t })), ev = southernMinEvidence(smn[0], sm[0].t);
+    out.push(simpleRow("Proto-Southern-Min", "原始閩南語", smn[0]?.k === "fit" ? "worked out here from Kwok's words" : "ancestor of Hokkien and Teochew · Kwok 2018",
+      rs.map((r, i) => `<div class="readings">${reconHTML(r, "psm")}${smn[i]?.g ? `<span class="psm-g">“${esc(smn[i].g)}”${smn[i].q ? " · marked uncertain in the list" : ""}</span>` : ""}</div>`).join("")
+      + (ev.line ? `<p class="pm-line">${ev.line}</p>` : "") + ev.html + symbolsFold([["psm", "", rs]])));
+  }
+  // old Min as written down at the time
+  const oldMin = (id, pill = "") => {
+    const rs = g(id), ns = n(id);
+    return rs.length ? `<div class="readings">${pill ? `<span class="pill">${pill}</span>` : ""}${rs.map((r, i) => {
+      const x = ns[i] || {}, k = STRATUM[r.k];
+      const more = [x.w && `the word ${x.w}`, x.x && `in ${x.x}`, x.b && `filed under ${x.b.replace(" ", " + ")}`].filter(Boolean).join(" · ");
+      return reconHTML({ form: r.t }, "omin") + (k ? `<span class="badge-k ${r.k}" title="${esc(k[1])}">${k[0]}</span>` : "") + (more ? `<span class="psm-g">${esc(more)}</span>` : "");
+    }).join("")}</div>` : "";
+  };
+  const asForms = (id) => g(id).map((r) => ({ form: r.t }));
+  if (g("Hokkien 1604").length || g("Hokkien 1837").length) {
+    out.push(simpleRow("Early Hokkien", "早期閩南語", "recorded at the time",
+      oldMin("Hokkien 1604", "Manila, early 1600s") + oldMin("Hokkien 1837", "Zhangpu, 1837") + oldHokkienSource()
+      + symbolsFold([["omin", "Manila", asForms("Hokkien 1604")], ["omin", "Zhangpu", asForms("Hokkien 1837")]])));
+  }
+  if (g("Fuzhou 1600").length) {
+    out.push(simpleRow("Early Fuzhou", "戚林八音", "rhyme dictionary, c. 1600",
+      oldMin("Fuzhou 1600") + oldFuzhouSource() + symbolsFold([["omin", "", asForms("Fuzhou 1600")]])));
   }
   const mc = g("Middle Chinese"), mci = g("Middle Chinese (Baxter)");
   if (mc.length || mci.length) {
@@ -609,7 +628,7 @@ const MIN_LANGS = new Set(["Hokkien", "Teochew"]);
 // (Mandarin from CC-CEDICT/pypinyin; Cantonese, Taiwanese Hokkien and Teochew
 // from Wiktionary): 銀行 ngan4 hong4, 行長 hong4 zoeng2, 快樂 kuai3 lag8.
 const WORD_KEY = { Mandarin: "x", Cantonese: "xy", Hokkien: "xh", Teochew: "xt" };
-const HIST_SYS = { "Middle Chinese (Baxter)": "mc", "Old Chinese (Zhengzhang)": "zz", "Old Chinese": "bs", "Proto-Min": "pm", "Proto-Southern-Min": "psm" };
+const HIST_SYS = { "Middle Chinese (Baxter)": "mc", "Old Chinese (Zhengzhang)": "zz", "Old Chinese": "bs", "Proto-Min": "pm", "Proto-Southern-Min": "psm", "Hokkien 1604": "omin", "Hokkien 1837": "omin", "Fuzhou 1600": "omin" };
 const nfc = (t) => (t || "").normalize("NFC").toLowerCase();
 
 /** First reading for a column at each position: [{ch, r, han, pos, poly, how}].

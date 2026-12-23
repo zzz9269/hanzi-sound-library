@@ -111,7 +111,7 @@ function tokenize(s) {
 export function analyse(form, sys) {
   if (sys === "tang") return analyseTang(form);
   if (sys === "pm") return analyseMin(form);
-  if (sys === "psm") return analyseSouthernMin(form);
+  if (sys === "psm" || sys === "omin") return analyseSouthernMin(form, sys === "omin");
   const toks = tokenize(form);
   const parts = [], seen = new Set();
   const add = (sym, txt) => { const k = sym + "|" + txt; if (!seen.has(k)) { seen.add(k); parts.push([sym, txt]); } };
@@ -344,6 +344,7 @@ function analyseMin(form) {
 
 // -------------------------------------------------- Proto-Southern-Min --
 // Kwok's notation (2018): IPA with the eight traditional tone classes as numbers.
+// The recorded old Min readings ("omin") are written the same way.
 const SMIN_INI = {
   p: ["p", "p as in “spin”: no puff of air"], t: ["t", "t as in “stop”: no puff of air"], k: ["k", "k as in “skin”: no puff of air"],
   ts: ["ts", "ts as in “cats”"], "pʰ": ["ph", "p with a puff of air, as in “pin” (not an f)"],
@@ -353,34 +354,38 @@ const SMIN_INI = {
   mh: ["mh", "an m said with a puff of breath: some dialects now have m- here, others h-"],
   nh: ["nh", "an n said with a puff of breath: some dialects now have n- here, others h-"],
   "ŋh": ["ngh", "an ng said with a puff of breath: some dialects now have ng- here, others h-"],
-  l: ["l", "l as in “leaf”"], s: ["s", "s as in “see”"], h: ["h", "h as in “hat”"],
+  l: ["l", "l as in “leaf”"], s: ["s", "s as in “see”"], h: ["h", "h as in “hat”"], dz: ["dz", "dz as in “adze”"],
 };
 const SMIN_V = {
   a: "ah, as in “spa”", e: "e as in “bed”", i: "ee as in “see”", o: "a pure o, as in “go” without the glide", u: "oo as in “food”",
+  "ɔ": "aw, as in “law”", "ɛ": "an open e, as in “bed”", y: "ee said with rounded lips (German ü)",
   "ø": "e said with rounded lips (German ö)", "ɯ": "oo said with the lips spread, not rounded", "ɿ": "a buzzing vowel held after s or ts, as in Mandarin sī 絲",
 };
 const SMIN_SAY = {
   iau: "yow", uai: "wye", ioi: "yoy", uoi: "woy", au: "ow", ai: "eye", oi: "oy", ou: "oh", ui: "wee", iu: "yoo", ia: "yah", io: "yoh",
+  ie: "yeh", ieu: "yeh-oo", eu: "eh-oo", ei: "ay", uei: "way", ya: "ü-ah", y: "ü", "ɔ": "aw", "iɔ": "yaw", "ɔu": "aw-oo", "ɛ": "eh",
   ua: "wah", ue: "weh", uo: "woh", "uø": "wö", a: "ah", e: "eh", i: "ee", o: "oh", u: "oo", "ø": "ö", "ɯ": "uh", "ɿ": "zz", "": "",
 };
 const SMIN_END = {
   m: ["m", "a final m"], n: ["n", "a final n"], "ŋ": ["ng", "a final ng, as in “sing”"],
   p: ["p", "a final p, cut off without a release"], t: ["t", "a final t, cut off without a release"], k: ["k", "a final k, cut off without a release"],
   "ʔ": ["'", "a glottal stop: the vowel is cut short, like the catch in “uh-oh”"],
+  "mʔ": ["m'", "a final m, cut short"], "ŋʔ": ["ng'", "a final ng, cut short"],
 };
 const SMIN_TONE = ["陰平", "陽平", "陰上", "陽上", "陰去", "陽去", "陰入", "陽入"];
-const SMIN_RE = /^\*(tsʰ|ts|[ptk]ʰ|[mnŋ]h|[ptkbdɡmnŋlshz])??([aeiouøɯɿ\u0303]*)([mnŋptkʔ]?)([1-8])$/;
+const SMIN_RE = /^(\*?)(tsʰ|ts|dz|[ptk]ʰ|[mnŋ]h|[ptkbdɡmnŋlshz])??([aeiouyøɔɛɯɿ\u0303]*)(mʔ|ŋʔ|[mnŋptkʔ])?([1-8])$/;
 
-function analyseSouthernMin(form) {
-  const m = form.normalize("NFD").match(SMIN_RE);
+function analyseSouthernMin(form, recorded) {
+  const m = form.normalize("NFD").replace(/[\u030d\u0329]/g, "").match(SMIN_RE);
   if (!m) return { respell: "", parts: [] };
-  const [, ini = "", marked, coda, tone] = m, vowels = marked.replace(/\u0303/g, ""), nasal = vowels !== marked;
-  const parts = [["*", "reconstructed: worked out by comparison, not directly recorded"]];
+  const [, star, ini = "", marked, coda = "", tone] = m, vowels = marked.replace(/\u0303/g, ""), nasal = vowels !== marked;
+  const parts = star ? [["*", "reconstructed: worked out by comparison, not directly recorded"]] : [];
   if (ini) parts.push([`${ini}-`, SMIN_INI[ini][1]]);
   for (const c of new Set(vowels)) parts.push([c, SMIN_V[c]]);
   if (nasal) parts.push(["◌̃", "said through the nose, like French “bon”: there is no n at the end"]);
-  if (coda) parts.push([vowels ? `-${coda}` : coda, vowels ? SMIN_END[coda][1] : "an m hummed as a whole syllable"]);
-  parts.push([tone, `tone class ${tone}, ${SMIN_TONE[tone - 1]}. A class, not a pitch, and not today's Taiwanese tone number (there 2 is 陰上)`]);
+  if (coda) parts.push(vowels ? [`-${coda}`, SMIN_END[coda][1]] : [coda, `${coda[0] === "m" ? "an m" : "an ng"} hummed as the vowel of the syllable`]);
+  parts.push([tone, recorded ? `tone class ${tone}, ${tone === "3" ? "上" : SMIN_TONE[tone - 1]}. A class, not a pitch`
+    : `tone class ${tone}, ${SMIN_TONE[tone - 1]}. A class, not a pitch, and not today's Taiwanese tone number (there 2 is 陰上)`]);
   return { respell: `${ini ? SMIN_INI[ini][0] : ""}${SMIN_SAY[vowels] ?? vowels}${nasal ? "ⁿ" : ""}${coda ? SMIN_END[coda][0] : ""}`, parts };
 }
 
@@ -486,7 +491,7 @@ function analyseTang(form) {
   return { respell: out + (tone ? ` · ${tone === "\u0300" ? "falling" : "rising"}` : ""), parts };
 }
 
-export const SYSTEM_NAME = { bs: "Baxter–Sagart", zz: "Zhengzhang", mc: "Middle Chinese (Baxter, IPA)", pm: "Proto-Min (Norman's notation)", psm: "Proto-Southern-Min (Kwok's notation)", tang: "Stimson (Tang)" };
+export const SYSTEM_NAME = { bs: "Baxter–Sagart", zz: "Zhengzhang", mc: "Middle Chinese (Baxter, IPA)", pm: "Proto-Min (Norman's notation)", psm: "Proto-Southern-Min (Kwok's notation)", omin: "Old Min (IPA)", tang: "Stimson (Tang)" };
 
 // Hangul syllable → Revised Romanization (single syllables, no assimilation),
 // as on the character page: 행 haeng, 금 geum, 김 gim.

@@ -87,11 +87,34 @@ export function minEvidence(note) {
   return { line, html: fold(say, [note.c, note.f, note.i]) };
 }
 
-/** Proto-Southern-Min: where the forms come from, folded under them. */
-export const southernMinSource = () => `<details class="note pm-why"><summary>Where this comes from</summary>
-  <p>The ancestor of Hokkien, Teochew and their close relatives: a later stage than Proto-Min, which is the ancestor of all Min. These are Kwok's published forms, taken from Wiktionary's copy of the list. The book itself wasn't checked.</p>
-  <p>Kwok's list goes by meaning, so each form is shown with the meaning it was listed under. A few forms that belong to a different word than the character are left out.</p>
-  <ol><li>Kwok (2018), Southern Min: Comparative Phonology and Subgrouping, Routledge, pp. 180–203, as listed in Wiktionary's <a href="https://en.wiktionary.org/wiki/Appendix:Proto-Southern_Min_reconstructions" target="_blank" rel="noopener">Proto-Southern Min appendix</a> (CC BY-SA 4.0)</li></ol></details>`;
+const KWOK = `Kwok (2018), Southern Min: Comparative Phonology and Subgrouping, Routledge, pp. 180–203, as listed in Wiktionary's <a href="https://en.wiktionary.org/wiki/Appendix:Proto-Southern_Min_reconstructions" target="_blank" rel="noopener">Proto-Southern Min appendix</a> (CC BY-SA 4.0)`;
+const MCPDICT = '<a href="https://github.com/osfans/MCPDict" target="_blank" rel="noopener">MCPDict (漢字音典)</a>';
+const fromFold = (paras, refs, title = "Where this comes from") => `<details class="note pm-why"><summary>${title}</summary>${paras.map((p) => `<p>${p}</p>`).join("")}<ol>${refs.map((r) => `<li>${r}</li>`).join("")}</ol></details>`;
+
+/** Proto-Southern-Min: { line, html } for a form's note. A form with k "fit" was
+ *  worked out here from Kwok's words; the others are his own. */
+export function southernMinEvidence(note, form = "") {
+  const what = "Proto-Southern-Min is the ancestor of Hokkien, Teochew and their close relatives: a later stage than Proto-Min, which is the ancestor of all Min.";
+  if (note?.k !== "fit") return { line: "", html: fromFold([`${what} This is Kwok's published form, taken from Wiktionary's copy of the list. The book itself wasn't checked.`,
+    "Kwok's list goes by meaning, so each form is shown with the meaning it was listed under. A few forms that belong to a different word than the character are left out."], [KWOK]) };
+  const like = (xs) => (xs || []).map((x) => `<b class="ipa">${esc(x)}</b>`).join(", ");
+  const twin = (note.f || []).find((x) => x.endsWith(` ${form}`));     // "冬 *taŋ1" for 東 *taŋ1
+  return { line: `Worked out here, not published: ${twin ? `sounds the same as Kwok's ${like([twin])}` : `ending as in Kwok's ${like(note.f?.slice(0, 1))}, beginning as in ${like(note.i?.slice(0, 1))}`}`, html: fromFold([what,
+    `Kwok has no form for this word, so this one was worked out from words that do. Its ending came out the same way everywhere as in ${like(note.f)}, and its beginning as in ${like(note.i)}.`,
+    `Readings it explains: ${(note.w || []).map(([p, r]) => `${esc(p)} <b class="ipa">${esc(r)}</b>`).join(" · ")}`,
+    "When Kwok's own words were hidden and worked out this way, about 19 in 20 matched the published form. A word that came in later through books may never have had a form this old, and where a character has several readings this explains only one."], [KWOK]) };
+}
+
+/** The recorded old readings: what each source is. */
+export const oldHokkienSource = () => fromFold([
+  "<b>Manila, early 1600s:</b> the Hokkien of Zhangzhou people living in Manila, written down in Spanish letters in the Dictionario Hispánico Sinicum. MCPDict dates it 1604.",
+  "<b>Zhangpu, 1837:</b> the Hokkien of Zhangpu, near Zhangzhou, from missionary writings.",
+  "The writers used their own spelling. The IPA is the reading of modern scholars, as typed up for MCPDict; the originals weren't checked. Where the table notes that a character stands in for another word, that word is named."],
+  [`Manila: 《近四百年来漳州方言的语音演变》 and 《十六、七世紀之間呂宋的漳州方言》, via ${MCPDICT}`, `Zhangpu: 《19世纪闽南话的语音与词汇：传教士文献研究》, via ${MCPDICT}`], "Where the old readings come from");
+export const oldFuzhouSource = () => fromFold([
+  "The 戚林八音 is a Fuzhou rhyme dictionary. It has no phonetic spelling: it files each character under a word with the same first consonant, a word with the same rhyme, and a tone. MCPDict places it around 1600.",
+  "So the grouping is the dictionary's own record, while the IPA is what modern scholars worked out for each group. It wasn't checked against the book."],
+  [`戚林八音, from 字統网 (zi.tools), via ${MCPDICT}`], "Where the old readings come from");
 
 const SOURCE_NOTE = "Page numbers as cited by Wikipedia (Sino-Xenic vocabularies, Go-on, Kan-on, Tō-on, Proto-Min, Historical Chinese phonology, Late Middle Japanese).";
 

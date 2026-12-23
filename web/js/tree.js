@@ -16,7 +16,7 @@
 import * as D from "./data.js";
 import { mergeForms, tangReadings, hangulRR, kanaRomaji } from "./notation.js";
 import { splitJa, splitKo, splitVi, splitCmn, splitYue, splitPoj, oldKanaRomaji, posKeys, sourceOf, settingsOf, showFin, koBase } from "./phono.js";
-import { refList, minEvidence, southernMinSource } from "./refs.js";
+import { refList, minEvidence, southernMinEvidence, oldHokkienSource, oldFuzhouSource } from "./refs.js";
 
 // Why a common character has no Proto-Min form, where a source explains it.
 const MIN_NOTES = {
@@ -38,7 +38,7 @@ const NODES = [
     about: "Min is the one branch that does not descend from Qieyun Middle Chinese: it split off around the Han dynasty and keeps distinctions Middle Chinese had already lost. Forms are in Jerry Norman's system: his own where they are published, otherwise worked out from everyday readings across the Min dialects. Words the dialects don't settle have no form here." },
   { id: "coastal", name: "Coastal Min", han: "沿海閩語", x: 2, parent: "pmin", kind: "group", fam: "min",
     about: "Norman's Coastal Min: Southern Min and Eastern Min (and Puxian, not shown)." },
-  { id: "smin", name: "Southern Min", han: "閩南語", x: 3, parent: "coastal", cols: ["Proto-Southern-Min"], kind: "group", fam: "min",
+  { id: "smin", name: "Southern Min", han: "閩南語", x: 3, parent: "coastal", cols: ["Proto-Southern-Min", "Hokkien 1604", "Hokkien 1837"], tags: ["Proto", "Manila 1600s", "Zhangpu 1837"], kind: "group", fam: "min",
     about: "Southern Min. Besides the vernacular (白讀) layer inherited from Proto-Min, it has a literary (文讀) layer borrowed from the Tang–Song standard language for reading texts aloud: the dashed line from Late Middle Chinese." },
   { id: "hok", name: "Taiwanese Hokkien", han: "臺語", x: 4, parent: "smin", cols: ["Hokkien"], fam: "min",
     about: "Taiwanese Hokkien, a Quanzhou–Zhangzhou blend. Readings are read in citation tone; Hokkien changes tones before another syllable (sandhi)." },
@@ -46,7 +46,9 @@ const NODES = [
     about: "Teochew of Swatow (Shantou), the Chaoshan branch of Southern Min." },
   { id: "hai", name: "Hainanese", han: "海南話", x: 4, parent: "smin", cols: ["Hainanese (Haikou)"], fam: "min",
     about: "Hainanese (Haikou). With Leizhou it forms the Qiong–Lei offshoot of Southern Min, which has drifted far from Hokkien (implosive ɓ- ɗ-, for example)." },
-  { id: "emin", name: "Eastern Min", han: "閩東語", x: 4, parent: "coastal", cols: ["Eastern Min (Fuzhou)"], fam: "min",
+  { id: "easmin", name: "Eastern Min", han: "閩東語", x: 3, parent: "coastal", cols: ["Fuzhou 1600"], tags: ["Fuzhou c. 1600"], kind: "group", fam: "min",
+    about: "Eastern Min, around Fuzhou. Its sounds were recorded early: the rhyme dictionary 戚林八音 sorts the characters of Fuzhou by first consonant, rhyme and tone." },
+  { id: "emin", name: "Fuzhou", han: "福州話", x: 4, parent: "easmin", cols: ["Eastern Min (Fuzhou)"], fam: "min",
     about: "Eastern Min (Fuzhou), known for initial assimilation and vowel alternation between syllables in connected speech." },
   { id: "inland", name: "Inland Min", han: "內陸閩語", x: 2, parent: "pmin", kind: "group", fam: "min",
     about: "Norman's Inland Min, spoken in the hills of north-western Fujian." },
@@ -109,7 +111,7 @@ const PERIODS = [
     text: "Min parts from the rest, before Middle Chinese was fixed in the rhyme books. Late in this period Japan borrows go-on." },
   { id: "tang", name: "Sui – Tang", when: "581 – 907", nodes: ["emc", "lmc", "kanon", "sk", "sv"],
     text: "The Qieyun (601) records Early Middle Chinese; by the late Tang the standard has changed enough to be called Late Middle Chinese. Korean, Vietnamese and Japanese (kan-on) borrow from the Tang standard." },
-  { id: "song", name: "Song – Ming", when: "960 – 1644", nodes: ["north", "toon", "hg", "smin"],
+  { id: "song", name: "Song – Ming", when: "960 – 1644", nodes: ["north", "toon", "hg", "smin", "easmin"],
     text: "The northern dialects lose the entering tone and Early Mandarin takes shape. Zen monks and merchants bring tō-on to Japan. The literary readings of Min settle in." },
   { id: "now", name: "Today", when: "", nodes: ["hok", "teo", "hai", "emin", "nmin", "man", "jin", "wu", "hui", "xia", "gan", "hak", "yue", "sk", "sv", "toon", "kanyo", "sj", "kanon", "goon"],
     text: "The readings in use now, in Chinese and in the languages that borrowed them." },
@@ -308,7 +310,9 @@ function readings(e, node) {
     if (c === "Old Chinese (Zhengzhang)") rs = rs.map((r) => ({ ...r, t: r.t.replace(/^\*?/, "*") }));
     if (node.id === "sk") rs = koBase(rs);
     rs = rs.slice(0, 2);
-    if (rs.length) out.push({ tag: node.tags?.[i] || "", rs });
+    // the 1837 readings only where Manila has none
+    if (c === "Hokkien 1837" && out.some((g) => g.tag === node.tags[1])) rs = [];
+    if (rs.length) out.push({ tag: c === "Proto-Southern-Min" && e.n?.[k]?.[0]?.k === "fit" ? "Proto, worked out" : node.tags?.[i] || "", rs });
   });
   // 행 (haeng): romanized from the Hangul itself. Unihan's romanized list is
   // in a different order (行 lists hayng before hang), so it can't be paired.
@@ -329,7 +333,7 @@ export function treeHTML(e, ch, all) {
   // which nodes show: leaves with a reading, groups with a visible child,
   // stages always (structural), Proto-Min only when a Min daughter has a
   // reading, folded away or not
-  const hasMin = NODES.some((n) => n.fam === "min" && !n.kind && R[n.id].length);
+  const hasMin = NODES.some((n) => n.fam === "min" && n.kind !== "stage" && R[n.id].length);
   const kids = {};
   NODES.forEach((n) => n.parent && (kids[n.parent] = kids[n.parent] || []).push(n.id));
   const vis = {};
@@ -337,7 +341,7 @@ export function treeHTML(e, ch, all) {
     const n = BY_ID[id];
     const childVis = (kids[id] || []).map(visit).some(Boolean);
     vis[id] = n.kind === "stage" ? (id === "pmin" ? hasMin : true)
-      : n.kind === "group" ? childVis : R[id].length > 0 && (all || !MORE.has(id));
+      : n.kind === "group" ? childVis || R[id].length > 0 : R[id].length > 0 && (all || !MORE.has(id));
     return vis[id];
   };
   visit("oc");
@@ -370,7 +374,7 @@ export function treeHTML(e, ch, all) {
       .map((x) => curve(BY_ID[x.from], BY_ID[x.to], "t-edge layer", x.label)).join("");
 
   const card = (n) => {
-    const rd = R[n.id].map((g) => `<span class="t-rd">${g.tag && R[n.id].length > 1 ? `<i>${esc(g.tag)}</i>` : ""}${
+    const rd = R[n.id].map((g) => `<span class="t-rd">${g.tag && (R[n.id].length > 1 || n.kind === "group") ? `<i>${esc(g.tag)}</i>` : ""}${
       g.rs.map((r) => esc(r.t) + (STRAT[r.k] ? `<sup class="t-k ${r.k}" title="${STRAT[r.k][1]}">${STRAT[r.k][0]}</sup>` : "")
         + (r.m ? '<b class="badge-ml" title="Machine-predicted, not attested in a source">ML</b>' : "")).join(" · ")}</span>${
       g.rs.some((r) => r.old) ? `<span class="t-old" title="Spelling before 1946, closer to the older sound">earlier ${esc(g.rs.filter((r) => r.old).map((r) => r.old).join(" · "))}</span>` : ""}`).join("");
@@ -380,7 +384,7 @@ export function treeHTML(e, ch, all) {
     return `<button class="t-node ${n.kind || "leaf"} f-${n.fam}${n.loan ? " loan" : ""}" data-node="${n.id}"
       style="left:${X(n)}px;top:${Y(n.id)}px${n.x === 4 ? `;width:${LEAF_W}px` : ""}">
       <span class="t-name">${esc(n.name)}${n.kind === "group" ? "" : ` <span class="han">${esc(n.han)}</span>`}</span>
-      ${rd}${empty}${rd && n.id === "smin" ? '<span class="t-era">Proto-Southern-Min</span>' : ""}${n.era ? `<span class="t-era">${esc(n.era)}</span>` : ""}</button>`;
+      ${rd}${empty}${n.era ? `<span class="t-era">${esc(n.era)}</span>` : ""}</button>`;
   };
   const head = ["Zhou", "Han – Sui", "Tang", "Song – Yuan", "Today"].map((t, i) =>
     t ? `<span class="t-col" style="left:${i * COL_W + 4}px">${t}</span>` : "").join("");
@@ -404,7 +408,17 @@ export function treeHTML(e, ch, all) {
       <span class="sw f-north"></span>Northern
       <span class="sw f-other"></span>other branches
       <span class="sw f-loan"></span>Japanese, Korean, Vietnamese
-      · Boxes in the first columns are reconstructions; the readings on the right are recorded. Groups without a reading mark where branches part; columns are rough periods, and the dates of the group splits are approximate. Simplified: Puxian, Pinghua, Leizhou and others are not shown.</p>`;
+      · Boxes in the first columns are reconstructions; the readings on the right are recorded, and so are the older ones in the Southern and Eastern Min boxes (numbers there are tone classes). Groups without a reading mark where branches part; columns are rough periods, and the dates of the group splits are approximate. Simplified: Puxian, Pinghua, Leizhou and others are not shown.</p>`;
+}
+
+/** Can't this Hokkien or Teochew reading come from this Proto-Southern-Min form? A nasal
+ *  vowel or a glottal stop never became a full -n, -ng or -k: *tsuĩ2 isn't the source of
+ *  Teochew cuang 全, which is the bookish reading. (õi did: 前 *tsõi2 > chêng, 懸 > koân.) */
+export function notFrom(proto, t, teochew) {
+  const p = proto.normalize("NFD"), r = t.normalize("NFD").replace(/[^a-zⁿ]/gi, "").toLowerCase();
+  if (!teochew && /o\u0303i/.test(p) && /(eng|oan)$/.test(r)) return false;
+  if (p.includes("\u0303")) return (teochew ? /[aiou]ng$|m$/ : /[aeiou](n|ng|m)$/).test(r);
+  return p.includes("ʔ") && (teochew ? /[gbdk]$/ : /[ptk]$/).test(r);
 }
 
 /** The reading a box is explained by: { t, c: tone class, sp: its parts }. */
@@ -516,7 +530,8 @@ export function bindTree(root, e) {
     if (window.ResizeObserver) new ResizeObserver(update).observe(sc);
     update();
   }
-  const formOf = (n) => readings(e, n).flatMap((g) => g.rs.slice(0, 1)).slice(0, 1).map((r) => r.t).join("") || "";
+  // (a group's recorded readings aren't what its branches descend from)
+  const formOf = (n) => readings(e, n).filter((g) => n.kind !== "group" || /^Proto/.test(g.tag)).flatMap((g) => g.rs.slice(0, 1)).slice(0, 1).map((r) => r.t).join("") || "";
   const kindOf = (n, layer) => layer || n.loan ? ["loan", n.noEdge ? "Changed in Japan" : "Borrowed"] : n.disputed ? ["disputed", "Grouping disputed"] : ["", "Passed down"];
   const show = async (n, from, layer) => {
     if (!C) {
@@ -532,18 +547,22 @@ export function bindTree(root, e) {
     const L = refList(), notes = layer ? [] : laws[n.id] || [];
     const aboutRefs = L.mark(layer ? [] : n.refs);           // numbered from the top
     const li = notes.map((x) => `<li>${esc(x.t)}${L.mark(x.refs)}${x.debated ? `<div class="t-debated"><b>Debated.</b> ${esc(x.debated)}</div>` : x.refs.length ? "" : ' <span class="t-std" title="The standard account. No page was checked for it.">standard account</span>'}</li>`).join("");
-    const status = n.kind === "stage" ? "Reconstructed" : n.kind === "group" ? (formOf(n) ? "Its ancestor's form is reconstructed" : "A grouping, no recorded reading") : "Recorded";
+    const status = n.kind === "stage" ? "Reconstructed" : n.kind === "group" ? (readings(e, n).map((g) => /^Proto/.test(g.tag) ? "reconstructed ancestor" : "recorded readings").join(" and ").replace(/^./, (x) => x.toUpperCase()) || "A grouping, no recorded reading") : "Recorded";
     const [kc, kt] = kindOf(n, layer);
     // several Middle Chinese readings: name the one this reading goes back to
     const many = poses.length > 1;
-    const a = !src ? "" : src.id === "emc" ? mcIPA[idx] || "" : many ? "" : formOf(src);
-    const b = layer && n.kind ? "" : n.id === "emc" ? mcIPA.join(" · ") || formOf(n) : mainReading(e, n).t || formOf(n);
+    // Min: the everyday reading is the one passed down; the bookish one was borrowed
+    const own = n.fam === "min" && !n.kind ? readings(e, n)[0]?.rs || [] : null, min = own?.find((r) => r.k === "v") || own?.[0];
+    const a = !src || min?.k === "l" || (min && src.id === "smin" && notFrom(formOf(src), min.t, n.id === "teo")) ? "" : src.id === "emc" ? mcIPA[idx] || "" : many ? "" : formOf(src);
+    const b = layer && n.kind ? "" : n.id === "emc" ? mcIPA.join(" · ") || formOf(n) : min?.t || mainReading(e, n).t || formOf(n);
     const way = src ? `<p class="t-way"><span class="pill ${kc}">${kt}</span> ${esc(src.name)}${a ? ` <b>${esc(a)}</b>` : ""} → ${esc(n.name)}${b ? ` <b>${esc(b)}</b>` : ""}</p>` : "";
     const lawHTML = li
       ? `<h4>What changed for this character${pos ? ` <span class="han">(${esc(pos)})</span>` : ""}</h4><ul>${li}</ul>`
       : layer || n.kind || n.noEdge || ["toon", "sj"].includes(n.id) ? "" : pos && !layer ? `<p class="muted">No textbook sound change singles this character out here; its form follows the branch's regular correspondences.</p>` : "";
     const ev = n.id === "pmin" ? minEvidence((e.n?.[D.colIdx("Proto-Min")] || [])[0]) : null;
-    const confHTML = n.id === "smin" && !layer && formOf(n) ? southernMinSource() : !ev ? "" : ev.line ? `<p class="pm-line">${ev.line}</p>${ev.html}`
+    const psm = n.id === "smin" && !layer && e.v?.[D.colIdx("Proto-Southern-Min")] ? southernMinEvidence((e.n?.[D.colIdx("Proto-Southern-Min")] || [])[0], e.v[D.colIdx("Proto-Southern-Min")][0].t) : null;
+    const old = layer ? "" : n.id === "easmin" && readings(e, n).length ? oldFuzhouSource() : n.id === "smin" && readings(e, n).some((g) => !/^Proto/.test(g.tag)) ? oldHokkienSource() : "";
+    const confHTML = psm || old ? `${psm?.line ? `<p class="pm-line">${psm.line}</p>` : ""}${psm?.html || ""}${old}` : !ev ? "" : ev.line ? `<p class="pm-line">${ev.line}</p>${ev.html}`
       : `<p class="muted">${esc(e.ch || "This character")} has no Proto-Min form here: no full form was found in print, and its Min readings don't settle on one.${MIN_NOTES[e.ch] ? ` ${MIN_NOTES[e.ch]}` : ""}</p>`;
     const evidence = layer ? "" : evidenceHTML(e, n, C, pos);
     const which = !many || !C || layer || !(li || CORR[n.id]) ? ""
