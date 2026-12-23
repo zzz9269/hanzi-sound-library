@@ -411,7 +411,7 @@ function fold(id, ico, title, sub, body = "") {
  *  none of the main ones has a reading, so the page isn't left empty. */
 function moreLangs(names, body, open = false) {
   if (!names.length) return "";
-  const n = `${names.length} more ${names.length > 1 ? "varieties" : "variety"}`;
+  const n = `${names.length} more dialect${names.length > 1 ? "s" : ""}`;
   return `<details class="more-langs"${open ? " open" : ""}><summary><span class="btn"><span class="when-closed">Show ${n}</span><span class="when-open">Hide ${n}</span>${ICON.chev}</span><span class="names">${esc(names.join(", "))}</span></summary>${body}</details>`;
 }
 
@@ -757,12 +757,12 @@ async function phraseView(text) {
     return `<div class="lang-line" data-col="${esc(id)}"><div class="head"><b>${esc(langName(id))}</b><span class="native">${esc(id === "Japanese On" ? "日本語" : c?.native || "")}</span><span class="spacer"></span>${lineAudio(id, cells, text)}</div>${rubyLine(cells)}${notes}${MIN_LANGS.has(id) && list.length > 1 ? MIN_NOTE : ""}</div>`;
   };
   // Mandarin to Teochew, a button for the other dialects, then Korean,
-  // Vietnamese and Japanese
+  // Vietnamese, Japanese and Middle Chinese
   const lines = langs.map((id) => [id, line(id)]).filter(([, html]) => html);
-  const XENIC = new Set(["Korean (Hangul)", "Vietnamese", "Japanese On"]);
   const pick = (ok) => lines.filter(([id]) => ok(id)), html = (ls) => ls.map(([, h]) => h).join("");
-  const main = pick((id) => MAIN_LANGS.has(id)), xenic = pick((id) => XENIC.has(id)), more = pick((id) => !MAIN_LANGS.has(id) && !XENIC.has(id));
-  const blocks = html(main) + moreLangs(more.map(([id]) => langName(id)), html(more), !main.length && !xenic.length) + html(xenic);
+  const dialect = (id) => COL(id)?.section === "sinitic";
+  const main = pick((id) => MAIN_LANGS.has(id)), more = pick((id) => dialect(id) && !MAIN_LANGS.has(id)), rest = pick((id) => !dialect(id));
+  const blocks = html(main) + moreLangs(more.map(([id]) => langName(id)), html(more), !main.length && !rest.length) + html(rest);
   view.innerHTML = `<article class="fade-in">
     <div class="phrase-hero">${list.map((ch) => D.isHan(ch) ? `<a href="#/c/${enc(ch)}" class="han">${esc(ch)}</a>` : `<span class="han" style="font-size:40px;color:var(--muted)">${esc(ch)}</span>`).join("")}</div>
     <p class="page-sub">Tap any character for its full page. Mandarin, Cantonese, Hokkien, Teochew and Japanese use the word's own reading where the dictionary has the word; <span class="poly-key">dotted</span> readings are a guess among several.</p>
