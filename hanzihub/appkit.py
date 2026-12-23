@@ -1041,7 +1041,7 @@ _ROM_KEYS = sorted(_ROM_ENG, key=len, reverse=True)
 # Teochew and Taiyuan have none (every IPA of their final -n is nasal).
 _NASAL_N = {
     "poj": re.compile(r"(?<=[aeiouⁿ])nn(?=h?\b)"),
-    "teochew": re.compile(r"(?<=[aeiou])n(?=h?\b)"),
+    "teochew": re.compile(r"(?<=[aeiouê])n(?=h?\b)"),
     "jin": re.compile(r"(?<=[aeiou])n\b"),
     "xiang": re.compile(r"(?<=[aeiou])nn\b"),
 }
@@ -2489,6 +2489,66 @@ def _jyutping_english(s: str) -> str:
     return ""
 
 
+# Hokkien (POJ, Taiwanese values) and Teochew (Peng'im) are respelled by initial
+# + final too. The generic map read POJ oe /ue/ as the vowel of "her", lost the
+# dot of o͘ /ɔ/, and took Peng'im e /ɯ/ for ê /e/.
+_POJ_VOWEL = {
+    "a": "ah", "ai": "igh", "au": "ow", "e": "eh", "ee": "eh", "ei": "ay", "er": "uh",
+    "i": "ee", "ir": "ih", "ia": "yah", "iai": "yigh", "iau": "yow", "io": "yoh",
+    "io͘": "yaw", "iu": "yoo", "o": "oh", "o͘": "aw", "oa": "wah", "oai": "wigh",
+    "oe": "weh", "u": "oo", "ui": "wee",
+}
+_POJ_CLOSED = {         # before -m -n -ng -p -t -k
+    "a": "ah", "ia": "yah", "i": "ee", "o": "aw", "io": "yaw", "oa": "wah", "u": "oo",
+}
+_POJ_SPECIAL = {"eng": "ing", "ek": "ik", "ian": "yen", "iat": "yet"}
+_TEO_VOWEL = {
+    "a": "ah", "ai": "igh", "ao": "ow", "au": "ow", "e": "ih", "ê": "eh", "i": "ee",
+    "ia": "yah", "iao": "yow", "iau": "yow", "iê": "yeh", "ie": "yeh", "ieu": "yew",
+    "io": "yoh", "iou": "yoh", "iu": "yoo", "o": "oh", "oi": "oy", "ou": "oh",
+    "u": "oo", "ua": "wah", "uai": "wigh", "uê": "weh", "ue": "weh", "uêi": "way", "ui": "wee",
+}
+_TEO_SPECIAL = {"eng": "uhng", "eg": "uhg", "ek": "uhk"}
+_MIN_INITIAL = {
+    "poj": {"chh": "ts", "ch": "ts", "j": "dz", "ph": "p", "th": "t", "kh": "k",
+            **{c: c for c in ("p", "b", "m", "t", "n", "l", "k", "g", "ng", "h", "s")}},
+    "teochew": {"z": "dz", "c": "ts",
+                **{c: c for c in ("b", "p", "bh", "m", "d", "t", "n", "l", "g", "k", "gh",
+                                  "ng", "h", "s", "r")}},
+}
+
+
+def _min_english(s: str, scheme: str) -> str:
+    """Respell one toneless POJ / Peng'im syllable (nasal vowel written ⁿ), or
+    "" if it doesn't parse."""
+    poj = scheme == "poj"
+    vowels, special = (_POJ_VOWEL, _POJ_SPECIAL) if poj else (_TEO_VOWEL, _TEO_SPECIAL)
+    m = re.fullmatch(r"([^aeiouêmⁿ]*?|m)(ng|m)(h?)", s)       # 黃 n̂g, 兩 nn̄g, 不 m̄
+    if m and (m[1] == "" or m[1] in _MIN_INITIAL[scheme]):
+        return _MIN_INITIAL[scheme].get(m[1], "") + m[2] + m[3]
+    m = re.fullmatch(r"([^aeiouê]*)([aeiouê͘]+?r?)(ⁿ?)(h?)(ⁿ?)(ng|[mnptkbdg]?)", s)
+    if not m or (m[1] and m[1] not in _MIN_INITIAL[scheme]):
+        return ""
+    ini, v, n1, h, n2, coda = m.groups()
+    onset = _MIN_INITIAL[scheme].get(ini, "")
+    if poj and v.startswith("i") and v != "ir":     # ch / j are palatal before i
+        onset = {"chh": "ch", "ch": "ch", "j": "j"}.get(ini, onset)
+    if v + coda in special:
+        rime = special[v + coda]
+    elif coda:
+        v = (_POJ_CLOSED if poj else vowels).get(v, "")
+        rime = v and (v[:-1] if v.endswith("h") and coda == "h" else v) + coda
+    else:
+        # a nasal o is open in Hokkien: 否 hóⁿ /hɔ̃/
+        v = {"o": "aw", "io": "yoh"}.get(v, vowels.get(v, "")) if poj and (n1 or n2) else vowels.get(v, "")
+        nasal = "ⁿ" if n1 or n2 else ""
+        rime = v and v + nasal + ("h" if h and (nasal or not v.endswith("h")) else "")
+    if not rime:
+        return ""
+    # "chyoh", "jyoh": the y is already in the ch / j
+    return onset + (rime[1:] if onset in ("ch", "j") and rime[0] == "y" else rime)
+
+
 def romanization_to_english(reading: str, scheme: str | None = None) -> str:
     """Rough English sounds-like for ONE romanised syllable. The tone is shown
     as a superscript **Chao pitch contour** (e.g. ``sì`` → ``see²¹``): the tone
@@ -2517,12 +2577,23 @@ def romanization_to_english(reading: str, scheme: str | None = None) -> str:
     s = unicodedata.normalize("NFD", s)
     for a, b in _DOT_BELOW.get(scheme, ()):
         s = s.replace(a, b)
+    full = s.lower()
     s = "".join(c for c in s if not unicodedata.combining(c)).lower()
     if scheme in _NASAL_N:
         s = _NASAL_N[scheme].sub("ⁿ", s)
+    if scheme == "pfs":                  # Hakka oe / oai are /ue/ /uai/ too: 快 khoai
+        s = s.replace("oai", "uai").replace("oe", "ue")
     out, i, L = [], 0, len(s)
     if scheme == "jyutping" and (jp := _jyutping_english(s)):
         out, L = [jp], 0
+    if scheme in _MIN_INITIAL:
+        # keep the marks that are vowels, not tones: POJ o͘, Peng'im ê
+        keep = "\u0358" if scheme == "poj" else "\u0302"
+        full = "".join(c for c in full if c == keep or not unicodedata.combining(c))
+        full = unicodedata.normalize("NFC", full).replace("·", "\u0358")
+        parts = [_min_english(_NASAL_N[scheme].sub("ⁿ", w), scheme) for w in re.split(r"[\s-]+", full) if w]
+        if parts and all(parts):
+            out, L = [" ".join(parts)], 0
     if wugniu and all(ipa := [wugniu_to_ipa(w) for w in s.split()]) and ipa:
         # the -q glottal stop stays silent, like POJ / Peng'im -h on their rows
         out, L = [ipa_to_english(" ".join(ipa).replace("ʔ", ""))], 0

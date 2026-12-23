@@ -175,3 +175,18 @@ def test_nasal_vowels_have_no_n():
     assert r("san1", "xiang").startswith("sahn")
     assert r("ziang2", "teochew").startswith("dzyahng")
     assert r("soin1", "teochew").startswith("soyⁿ")      # 先 /sõĩ/
+
+
+@pytest.mark.parametrize("scheme,rom,en", [
+    ("poj", "hóe", "hweh"), ("poj", "hoe", "hweh"), ("poj", "hoa", "hwah"),     # 火 花
+    ("poj", "o͘", "aw"), ("poj", "tong", "tawng"), ("poj", "kok", "kawk"), ("poj", "ko", "koh"),
+    ("poj", "chêng", "tsing"), ("poj", "be̍k", "bik"), ("poj", "koai", "kwigh"),
+    ("poj", "thian", "tyen"), ("poj", "chia̍h", "chah"), ("poj", "chai", "tsigh"),
+    ("poj", "nn̄g", "nng"), ("poj", "m̄", "m"), ("poj", "chn̂g", "tsng"), ("poj", "n̂g", "ng"),
+    ("poj", "kiaⁿ", "kyahⁿ"), ("poj", "lâng", "lahng"), ("poj", "gōa", "gwah"),
+    ("teochew", "huê2", "hweh"), ("teochew", "ke3", "kih"), ("teochew", "deng1", "duhng"),
+    ("teochew", "tiao3", "tyow"), ("teochew", "gng1", "gng"), ("teochew", "dang1", "dahng"),
+    ("teochew", "zên2", "dzehⁿ"), ("pfs", "khoai", "kwy"),
+])
+def test_min_finals(scheme, rom, en):
+    assert ak.romanization_to_english(rom, scheme).rstrip("˥˦˧˨˩") == en
