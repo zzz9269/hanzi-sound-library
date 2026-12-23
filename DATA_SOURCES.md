@@ -14,6 +14,7 @@ listed here.
 |---|---|---|---|
 | Unicode **Unihan** database | Mandarin, Cantonese, Tang, Japanese, Korean, Vietnamese, fanqie, definitions, phonetic series | <https://www.unicode.org/charts/unihan.html> | Unicode License v3 |
 | **Wiktionary** (zh-pron, dial-pron, glyph origin, etymology; also fetched live by the app) | Sinitic romanisations, 39 dial-pron localities | <https://en.wiktionary.org> | CC BY-SA 4.0 |
+| Kwok (2018: 180–203), via **Wiktionary**'s [Proto-Southern Min appendix](https://en.wiktionary.org/wiki/Appendix:Proto-Southern_Min_reconstructions) | Proto-Southern-Min forms (`data/gold/proto_southern_min_kwok.tsv`) | as linked | CC BY-SA 4.0 |
 | **kaikki.org** machine-readable Wiktionary (Chinese + Okinawan) | locality IPA (~45 points), Okinawan readings, go-on / kan-on labels, pre-1946 spellings of on'yomi (`data/raw/kaikki/ja_historical.json`) | <https://kaikki.org> | CC BY-SA 4.0 (Wiktionary-derived) |
 | **WikiHan** (`wikihan-ipa.tsv`) | branch IPA, MC Baxter IPA | Chang et al. 2022, <https://github.com/kalvinchang/wikihan> | CC BY-SA 4.0 (Wiktionary-derived) |
 | **漢字音典 / MCPDict** (`osfans/MCPDict`, pinned commit) | ~50 locality tables, Hán-Việt, Korean hanja, 廣韻, and nine reconstructions (by seven scholars) of each Middle Chinese position (from nk2028's Qieyun data) | <https://github.com/osfans/MCPDict> | see the repository; each table credits its published 方言志 / 調查報告 |

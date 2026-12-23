@@ -6,7 +6,7 @@ import * as C from "./compare.js";
 import * as N from "./notation.js";
 import * as X from "./dict.js";
 import { jaCells, mayHaveNames, splitWords } from "./ja.js";
-import { minEvidence } from "./refs.js";
+import { minEvidence, southernMinSource } from "./refs.js";
 
 // ---------------------------------------------------------------- helpers --
 const $ = (s, r = document) => r.querySelector(s);
@@ -353,6 +353,13 @@ function histRows(e) {
       + (ev.line ? `<p class="pm-line">${ev.line}</p>` : "")
       + ev.html + symbolsFold([["pm", "", N.mergeForms(pm)]])));
   }
+  const sm = g("Proto-Southern-Min"), smn = n("Proto-Southern-Min");
+  if (sm.length) {
+    const rs = sm.map((r) => ({ form: r.t }));
+    out.push(simpleRow("Proto-Southern-Min", "原始閩南語", "ancestor of Hokkien and Teochew · Kwok 2018",
+      rs.map((r, i) => `<div class="readings">${reconHTML(r, "psm")}<span class="psm-g">“${esc(smn[i]?.g || "")}”${smn[i]?.q ? " · marked uncertain in the list" : ""}</span></div>`).join("")
+      + southernMinSource() + symbolsFold([["psm", "", rs]])));
+  }
   const mc = g("Middle Chinese"), mci = g("Middle Chinese (Baxter)");
   if (mc.length || mci.length) {
     out.push(simpleRow("Middle Chinese", "中古漢語", "~600 CE · Qieyun",
@@ -602,7 +609,7 @@ const MIN_LANGS = new Set(["Hokkien", "Teochew"]);
 // (Mandarin from CC-CEDICT/pypinyin; Cantonese, Taiwanese Hokkien and Teochew
 // from Wiktionary): 銀行 ngan4 hong4, 行長 hong4 zoeng2, 快樂 kuai3 lag8.
 const WORD_KEY = { Mandarin: "x", Cantonese: "xy", Hokkien: "xh", Teochew: "xt" };
-const HIST_SYS = { "Middle Chinese (Baxter)": "mc", "Old Chinese (Zhengzhang)": "zz", "Old Chinese": "bs", "Proto-Min": "pm" };
+const HIST_SYS = { "Middle Chinese (Baxter)": "mc", "Old Chinese (Zhengzhang)": "zz", "Old Chinese": "bs", "Proto-Min": "pm", "Proto-Southern-Min": "psm" };
 const nfc = (t) => (t || "").normalize("NFC").toLowerCase();
 
 /** First reading for a column at each position: [{ch, r, han, pos, poly, how}].

@@ -646,6 +646,7 @@ sup.ref { font-size: 10.5px; color: var(--accent); margin-left: 2px; line-height
 /* reconstruction chips + symbol breakdown */
 .reading.recon { flex-wrap: wrap; }
 .recon-note { flex-basis: 100%; font-size: 12px; color: var(--muted); font-family: var(--font-ui); }
+.psm-g { align-self: center; font-size: 13px; color: var(--ink-2); }
 .pm-line { margin: 6px 0 0; font-size: 13px; color: var(--ink-2); }
 .pm-line .ipa { font-weight: 400; font-size: 15px; }
 details.pm-why p, details.pm-why ol { margin: 6px 0; font-size: 13px; }

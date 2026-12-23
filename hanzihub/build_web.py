@@ -37,7 +37,7 @@ import pandas as pd
 
 from . import appkit as ak
 from . import correspond, ja_names
-from . import paths, reconstruct
+from . import paths, reconstruct, southern_min
 from .sources import mcpdict, unihan_readings, wiktionary_zhpron
 from .tone_class import tone_class
 
@@ -69,6 +69,7 @@ COLUMN_INFO = {
     "Old Chinese": ("Old Chinese", "上古漢語", "Baxter–Sagart 2014", ""),
     "Old Chinese (Zhengzhang)": ("Old Chinese", "上古漢語", "Zhengzhang Shangfang", ""),
     "Proto-Min": ("Proto-Min", "原始閩語", "Norman's system", ""),
+    southern_min.COLUMN: ("Proto-Southern-Min", "原始閩南語", "Kwok's reconstruction", ""),
     "Middle Chinese": ("Middle Chinese", "中古漢語", "Baxter transcription", ""),
     "Middle Chinese (Baxter)": ("Middle Chinese", "中古漢語", "IPA", ""),
     "Middle Chinese (position)": ("Rime position", "音韻地位", "initial · grade · rime · tone", ""),
@@ -646,6 +647,9 @@ MAX_ROMS = 6
 CHANGED_TONE = re.compile(r"[a-z]+\d-\d")   # Jyutping 變音: jip6-2
 
 
+PROTO_SM = southern_min.forms()
+
+
 def build_entry(ch, bucket, zh, meta, rank, data, colidx, proto_min, uh=None):
     e = {}
     if bucket.get("Definition"):
@@ -798,6 +802,10 @@ def build_entry(ch, bucket, zh, meta, rank, data, colidx, proto_min, uh=None):
                 notes[colidx[col]] = lines
     if ch in proto_min:
         notes[colidx["Proto-Min"]] = [proto_min[ch]]
+    if ch in PROTO_SM:
+        k = colidx[southern_min.COLUMN]
+        v[k] = [_reading(f["t"]) for f in PROTO_SM[ch]]
+        notes[k] = [{x: f[x] for x in "gq" if x in f} for f in PROTO_SM[ch]]
     loc = {}
     for col, val in bucket.items():
         if col.startswith("dial:") and val:
@@ -1175,7 +1183,8 @@ def build(out: Path = OUT, verbose=True):
 
     dial_cols = sorted([c for c in cols if c.startswith("dial:")],
                        key=lambda c: (c.split(":")[1].split("-")[0], c))
-    all_cols = SINITIC + HIST + SINO + dial_cols
+    # Proto-Southern-Min comes last, so the other columns keep their numbers
+    all_cols = SINITIC + HIST + SINO + dial_cols + [southern_min.COLUMN]
     colidx = {c: i for i, c in enumerate(all_cols)}
     columns = []
     for c in all_cols:
@@ -1185,7 +1194,7 @@ def build(out: Path = OUT, verbose=True):
                             "section": "local"})
             continue
         label, native, scheme, audio = COLUMN_INFO.get(c, (c, "", "", ""))
-        sec = "sinitic" if c in SINITIC else "hist" if c in HIST else "sino"
+        sec = "sinitic" if c in SINITIC else "hist" if c in HIST or c == southern_min.COLUMN else "sino"
         columns.append({"id": c, "label": label, "native": native, "scheme": scheme,
                         "audio": audio, "section": sec})
 
@@ -1222,7 +1231,7 @@ def build(out: Path = OUT, verbose=True):
         for ci, reads in entry.get("v", {}).items():
             col = all_cols[ci]
             if col in ("Middle Chinese (position)", "Fanqie", "Old Chinese",
-                       "Japanese", "Korean (Hangul)", "Okinawan"):
+                       southern_min.COLUMN, "Japanese", "Korean (Hangul)", "Okinawan"):
                 continue
             for r in reads:
                 for tok in re.split(r"[\s|/,;·()\[\]]+", r["t"]):

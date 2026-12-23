@@ -16,7 +16,7 @@
 import * as D from "./data.js";
 import { mergeForms, tangReadings, hangulRR, kanaRomaji } from "./notation.js";
 import { splitJa, splitKo, splitVi, splitCmn, splitYue, splitPoj, oldKanaRomaji, posKeys, sourceOf, settingsOf, showFin, koBase } from "./phono.js";
-import { refList, minEvidence } from "./refs.js";
+import { refList, minEvidence, southernMinSource } from "./refs.js";
 
 // Why a common character has no Proto-Min form, where a source explains it.
 const MIN_NOTES = {
@@ -38,7 +38,7 @@ const NODES = [
     about: "Min is the one branch that does not descend from Qieyun Middle Chinese: it split off around the Han dynasty and keeps distinctions Middle Chinese had already lost. Forms are in Jerry Norman's system: his own where they are published, otherwise worked out from everyday readings across the Min dialects. Words the dialects don't settle have no form here." },
   { id: "coastal", name: "Coastal Min", han: "沿海閩語", x: 2, parent: "pmin", kind: "group", fam: "min",
     about: "Norman's Coastal Min: Southern Min and Eastern Min (and Puxian, not shown)." },
-  { id: "smin", name: "Southern Min", han: "閩南語", x: 3, parent: "coastal", kind: "group", fam: "min",
+  { id: "smin", name: "Southern Min", han: "閩南語", x: 3, parent: "coastal", cols: ["Proto-Southern-Min"], kind: "group", fam: "min",
     about: "Southern Min. Besides the vernacular (白讀) layer inherited from Proto-Min, it has a literary (文讀) layer borrowed from the Tang–Song standard language for reading texts aloud: the dashed line from Late Middle Chinese." },
   { id: "hok", name: "Taiwanese Hokkien", han: "臺語", x: 4, parent: "smin", cols: ["Hokkien"], fam: "min",
     about: "Taiwanese Hokkien, a Quanzhou–Zhangzhou blend. Readings are read in citation tone; Hokkien changes tones before another syllable (sandhi)." },
@@ -380,7 +380,7 @@ export function treeHTML(e, ch, all) {
     return `<button class="t-node ${n.kind || "leaf"} f-${n.fam}${n.loan ? " loan" : ""}" data-node="${n.id}"
       style="left:${X(n)}px;top:${Y(n.id)}px${n.x === 4 ? `;width:${LEAF_W}px` : ""}">
       <span class="t-name">${esc(n.name)}${n.kind === "group" ? "" : ` <span class="han">${esc(n.han)}</span>`}</span>
-      ${rd}${empty}${n.era ? `<span class="t-era">${esc(n.era)}</span>` : ""}</button>`;
+      ${rd}${empty}${rd && n.id === "smin" ? '<span class="t-era">Proto-Southern-Min</span>' : ""}${n.era ? `<span class="t-era">${esc(n.era)}</span>` : ""}</button>`;
   };
   const head = ["Zhou", "Han – Sui", "Tang", "Song – Yuan", "Today"].map((t, i) =>
     t ? `<span class="t-col" style="left:${i * COL_W + 4}px">${t}</span>` : "").join("");
@@ -532,18 +532,18 @@ export function bindTree(root, e) {
     const L = refList(), notes = layer ? [] : laws[n.id] || [];
     const aboutRefs = L.mark(layer ? [] : n.refs);           // numbered from the top
     const li = notes.map((x) => `<li>${esc(x.t)}${L.mark(x.refs)}${x.debated ? `<div class="t-debated"><b>Debated.</b> ${esc(x.debated)}</div>` : x.refs.length ? "" : ' <span class="t-std" title="The standard account. No page was checked for it.">standard account</span>'}</li>`).join("");
-    const status = n.kind === "stage" ? "Reconstructed" : n.kind === "group" ? "A grouping, no recorded reading" : "Recorded";
+    const status = n.kind === "stage" ? "Reconstructed" : n.kind === "group" ? (formOf(n) ? "Its ancestor's form is reconstructed" : "A grouping, no recorded reading") : "Recorded";
     const [kc, kt] = kindOf(n, layer);
     // several Middle Chinese readings: name the one this reading goes back to
     const many = poses.length > 1;
     const a = !src ? "" : src.id === "emc" ? mcIPA[idx] || "" : many ? "" : formOf(src);
-    const b = n.id === "emc" ? mcIPA.join(" · ") || formOf(n) : mainReading(e, n).t || formOf(n);
+    const b = layer && n.kind ? "" : n.id === "emc" ? mcIPA.join(" · ") || formOf(n) : mainReading(e, n).t || formOf(n);
     const way = src ? `<p class="t-way"><span class="pill ${kc}">${kt}</span> ${esc(src.name)}${a ? ` <b>${esc(a)}</b>` : ""} → ${esc(n.name)}${b ? ` <b>${esc(b)}</b>` : ""}</p>` : "";
     const lawHTML = li
       ? `<h4>What changed for this character${pos ? ` <span class="han">(${esc(pos)})</span>` : ""}</h4><ul>${li}</ul>`
       : layer || n.kind || n.noEdge || ["toon", "sj"].includes(n.id) ? "" : pos && !layer ? `<p class="muted">No textbook sound change singles this character out here; its form follows the branch's regular correspondences.</p>` : "";
     const ev = n.id === "pmin" ? minEvidence((e.n?.[D.colIdx("Proto-Min")] || [])[0]) : null;
-    const confHTML = !ev ? "" : ev.line ? `<p class="pm-line">${ev.line}</p>${ev.html}`
+    const confHTML = n.id === "smin" && !layer && formOf(n) ? southernMinSource() : !ev ? "" : ev.line ? `<p class="pm-line">${ev.line}</p>${ev.html}`
       : `<p class="muted">${esc(e.ch || "This character")} has no Proto-Min form here: no full form was found in print, and its Min readings don't settle on one.${MIN_NOTES[e.ch] ? ` ${MIN_NOTES[e.ch]}` : ""}</p>`;
     const evidence = layer ? "" : evidenceHTML(e, n, C, pos);
     const which = !many || !C || layer || !(li || CORR[n.id]) ? ""

@@ -87,6 +87,12 @@ export function minEvidence(note) {
   return { line, html: fold(say, [note.c, note.f, note.i]) };
 }
 
+/** Proto-Southern-Min: where the forms come from, folded under them. */
+export const southernMinSource = () => `<details class="note pm-why"><summary>Where this comes from</summary>
+  <p>The ancestor of Hokkien, Teochew and their close relatives: a later stage than Proto-Min, which is the ancestor of all Min. These are Kwok's published forms, taken from Wiktionary's copy of the list. The book itself wasn't checked.</p>
+  <p>Kwok's list goes by meaning, so each form is shown with the meaning it was listed under. A few forms that belong to a different word than the character are left out.</p>
+  <ol><li>Kwok (2018), Southern Min: Comparative Phonology and Subgrouping, Routledge, pp. 180–203, as listed in Wiktionary's <a href="https://en.wiktionary.org/wiki/Appendix:Proto-Southern_Min_reconstructions" target="_blank" rel="noopener">Proto-Southern Min appendix</a> (CC BY-SA 4.0)</li></ol></details>`;
+
 const SOURCE_NOTE = "Page numbers as cited by Wikipedia (Sino-Xenic vocabularies, Go-on, Kan-on, Tō-on, Proto-Min, Historical Chinese phonology, Late Middle Japanese).";
 
 /** Numbered marks for a claim, and the list they point to. */

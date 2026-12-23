@@ -111,6 +111,7 @@ function tokenize(s) {
 export function analyse(form, sys) {
   if (sys === "tang") return analyseTang(form);
   if (sys === "pm") return analyseMin(form);
+  if (sys === "psm") return analyseSouthernMin(form);
   const toks = tokenize(form);
   const parts = [], seen = new Set();
   const add = (sym, txt) => { const k = sym + "|" + txt; if (!seen.has(k)) { seen.add(k); parts.push([sym, txt]); } };
@@ -341,6 +342,48 @@ function analyseMin(form) {
   return { respell: tidy(out), parts };
 }
 
+// -------------------------------------------------- Proto-Southern-Min --
+// Kwok's notation (2018): IPA with the eight traditional tone classes as numbers.
+const SMIN_INI = {
+  p: ["p", "p as in “spin”: no puff of air"], t: ["t", "t as in “stop”: no puff of air"], k: ["k", "k as in “skin”: no puff of air"],
+  ts: ["ts", "ts as in “cats”"], "pʰ": ["ph", "p with a puff of air, as in “pin” (not an f)"],
+  "tʰ": ["th", "t with a puff of air, as in “tin” (not the th of “thin”)"], "kʰ": ["kh", "k with a puff of air, as in “kin”"],
+  "tsʰ": ["tsh", "ts with a puff of air"], b: ["b", "a voiced b"], d: ["d", "a voiced d"], "ɡ": ["g", "a voiced g as in “go”"], z: ["z", "z as in “zoo”"],
+  m: ["m", "m as in “me”"], n: ["n", "n as in “no”"], "ŋ": ["ng", "ng as in “sing”, here at the start of the word"],
+  mh: ["mh", "an m said with a puff of breath: some dialects now have m- here, others h-"],
+  nh: ["nh", "an n said with a puff of breath: some dialects now have n- here, others h-"],
+  "ŋh": ["ngh", "an ng said with a puff of breath: some dialects now have ng- here, others h-"],
+  l: ["l", "l as in “leaf”"], s: ["s", "s as in “see”"], h: ["h", "h as in “hat”"],
+};
+const SMIN_V = {
+  a: "ah, as in “spa”", e: "e as in “bed”", i: "ee as in “see”", o: "a pure o, as in “go” without the glide", u: "oo as in “food”",
+  "ø": "e said with rounded lips (German ö)", "ɯ": "oo said with the lips spread, not rounded", "ɿ": "a buzzing vowel held after s or ts, as in Mandarin sī 絲",
+};
+const SMIN_SAY = {
+  iau: "yow", uai: "wye", ioi: "yoy", uoi: "woy", au: "ow", ai: "eye", oi: "oy", ou: "oh", ui: "wee", iu: "yoo", ia: "yah", io: "yoh",
+  ua: "wah", ue: "weh", uo: "woh", "uø": "wö", a: "ah", e: "eh", i: "ee", o: "oh", u: "oo", "ø": "ö", "ɯ": "uh", "ɿ": "zz", "": "",
+};
+const SMIN_END = {
+  m: ["m", "a final m"], n: ["n", "a final n"], "ŋ": ["ng", "a final ng, as in “sing”"],
+  p: ["p", "a final p, cut off without a release"], t: ["t", "a final t, cut off without a release"], k: ["k", "a final k, cut off without a release"],
+  "ʔ": ["'", "a glottal stop: the vowel is cut short, like the catch in “uh-oh”"],
+};
+const SMIN_TONE = ["陰平", "陽平", "陰上", "陽上", "陰去", "陽去", "陰入", "陽入"];
+const SMIN_RE = /^\*(tsʰ|ts|[ptk]ʰ|[mnŋ]h|[ptkbdɡmnŋlshz])??([aeiouøɯɿ\u0303]*)([mnŋptkʔ]?)([1-8])$/;
+
+function analyseSouthernMin(form) {
+  const m = form.normalize("NFD").match(SMIN_RE);
+  if (!m) return { respell: "", parts: [] };
+  const [, ini = "", marked, coda, tone] = m, vowels = marked.replace(/\u0303/g, ""), nasal = vowels !== marked;
+  const parts = [["*", "reconstructed: worked out by comparison, not directly recorded"]];
+  if (ini) parts.push([`${ini}-`, SMIN_INI[ini][1]]);
+  for (const c of new Set(vowels)) parts.push([c, SMIN_V[c]]);
+  if (nasal) parts.push(["◌̃", "said through the nose, like French “bon”: there is no n at the end"]);
+  if (coda) parts.push([vowels ? `-${coda}` : coda, vowels ? SMIN_END[coda][1] : "an m hummed as a whole syllable"]);
+  parts.push([tone, `tone class ${tone}, ${SMIN_TONE[tone - 1]}. A class, not a pitch, and not today's Taiwanese tone number (there 2 is 陰上)`]);
+  return { respell: `${ini ? SMIN_INI[ini][0] : ""}${SMIN_SAY[vowels] ?? vowels}${nasal ? "ⁿ" : ""}${coda ? SMIN_END[coda][0] : ""}`, parts };
+}
+
 // ---------------------------------------------------------------- Tang --
 // Stimson's Late Middle Chinese spelling (T'ang Poetic Vocabulary, 1976, as
 // given in Unihan kTang). It is pinyin-like: b d g are PLAIN (unaspirated)
@@ -443,7 +486,7 @@ function analyseTang(form) {
   return { respell: out + (tone ? ` · ${tone === "\u0300" ? "falling" : "rising"}` : ""), parts };
 }
 
-export const SYSTEM_NAME = { bs: "Baxter–Sagart", zz: "Zhengzhang", mc: "Middle Chinese (Baxter, IPA)", pm: "Proto-Min (Norman's notation)", tang: "Stimson (Tang)" };
+export const SYSTEM_NAME = { bs: "Baxter–Sagart", zz: "Zhengzhang", mc: "Middle Chinese (Baxter, IPA)", pm: "Proto-Min (Norman's notation)", psm: "Proto-Southern-Min (Kwok's notation)", tang: "Stimson (Tang)" };
 
 // Hangul syllable → Revised Romanization (single syllables, no assimilation),
 // as on the character page: 행 haeng, 금 geum, 김 gim.
