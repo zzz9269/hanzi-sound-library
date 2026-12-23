@@ -6,6 +6,7 @@ import * as C from "./compare.js";
 import * as N from "./notation.js";
 import * as X from "./dict.js";
 import { jaCells, mayHaveNames, splitWords } from "./ja.js";
+import { minEvidence } from "./refs.js";
 
 // ---------------------------------------------------------------- helpers --
 const $ = (s, r = document) => r.querySelector(s);
@@ -345,12 +346,11 @@ function histRows(e) {
   }
   const pm = g("Proto-Min");
   if (pm.length) {
-    const conf = n("Proto-Min")[0]?.conf;
-    const chip = conf != null
-      ? `<span class="conf" style="background:${confColor(conf)}22;color:${confColor(conf)}" title="How far the Min daughter languages agree on the reconstructed vowel. Onset, coda and tone are anchored on Middle Chinese.">vowel ${Math.round(conf * 100)}%</span>` : "";
-    out.push(simpleRow("Proto-Min", "原始閩語", "★ reconstructed here from the Min languages",
-      `<div class="readings">${N.mergeForms(pm).map((r) => reconHTML(r, "pm")).join("")}${chip}</div>`
-      + symbolsFold([["pm", "", N.mergeForms(pm)]])));
+    const why = n("Proto-Min")[0], ev = minEvidence(why);
+    out.push(simpleRow("Proto-Min", "原始閩語", why?.k === "pub" ? "Norman's reconstruction" : "worked out here in Norman's system",
+      `<div class="readings">${N.mergeForms(pm).map((r) => reconHTML(r, "pm")).join("")}</div>`
+      + (ev.line ? `<p class="pm-line">${ev.line}</p>` : "")
+      + ev.html + symbolsFold([["pm", "", N.mergeForms(pm)]])));
   }
   const mc = g("Middle Chinese"), mci = g("Middle Chinese (Baxter)");
   if (mc.length || mci.length) {
@@ -385,7 +385,6 @@ function histRows(e) {
   }
   return out.join("");
 }
-const confColor = (c) => (c >= 0.8 ? "#3f9a5a" : c >= 0.6 ? "#c08a24" : "#c4574a");
 
 function localityHTML(e) {
   if (!e.l) return "";

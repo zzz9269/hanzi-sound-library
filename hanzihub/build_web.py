@@ -37,7 +37,7 @@ import pandas as pd
 
 from . import appkit as ak
 from . import correspond, ja_names
-from . import paths
+from . import paths, reconstruct
 from .sources import mcpdict, unihan_readings, wiktionary_zhpron
 from .tone_class import tone_class
 
@@ -68,7 +68,7 @@ COLUMN_INFO = {
     "Jin": ("Jin", "晉語", "Taiyuan", ""),
     "Old Chinese": ("Old Chinese", "上古漢語", "Baxter–Sagart 2014", ""),
     "Old Chinese (Zhengzhang)": ("Old Chinese", "上古漢語", "Zhengzhang Shangfang", ""),
-    "Proto-Min": ("Proto-Min", "原始閩語", "comparative reconstruction", ""),
+    "Proto-Min": ("Proto-Min", "原始閩語", "Norman's system", ""),
     "Middle Chinese": ("Middle Chinese", "中古漢語", "Baxter transcription", ""),
     "Middle Chinese (Baxter)": ("Middle Chinese", "中古漢語", "IPA", ""),
     "Middle Chinese (position)": ("Rime position", "音韻地位", "initial · grade · rime · tone", ""),
@@ -568,6 +568,8 @@ def _reading(t, e="", ml=False, a="", k="", q=False, c=""):
 def _ipa_en(col, alt):
     if col == "Old Chinese":
         return ak.baxter_sagart_approx(alt)
+    if col == "Proto-Min":      # Norman's notation, respelled by web/js/notation.js
+        return ""
     if col in ak.IPA_APPROX_COLS or col.startswith("dial:") or ak.has_ipa(alt):
         return ak.ipa_to_english(ak.tones_to_chao(alt, None if col.startswith("dial:") else col))
     return ""
@@ -644,7 +646,7 @@ MAX_ROMS = 6
 CHANGED_TONE = re.compile(r"[a-z]+\d-\d")   # Jyutping 變音: jip6-2
 
 
-def build_entry(ch, bucket, zh, meta, rank, data, colidx, prov_conf, uh=None):
+def build_entry(ch, bucket, zh, meta, rank, data, colidx, proto_min, uh=None):
     e = {}
     if bucket.get("Definition"):
         e["d"] = bucket["Definition"]
@@ -794,8 +796,8 @@ def build_entry(ch, bucket, zh, meta, rank, data, colidx, prov_conf, uh=None):
                                   "parts": [[g, x] for g, x in parts]})
             if lines:
                 notes[colidx[col]] = lines
-    if ch in prov_conf:
-        notes[colidx["Proto-Min"]] = [{"conf": round(prov_conf[ch], 2)}]
+    if ch in proto_min:
+        notes[colidx["Proto-Min"]] = [proto_min[ch]]
     loc = {}
     for col, val in bucket.items():
         if col.startswith("dial:") and val:
@@ -1134,19 +1136,20 @@ def build(out: Path = OUT, verbose=True):
         tgh = json.loads((paths.RAW_DIR / "unihan" / "tgh.json").read_text("utf-8"))
     except Exception:
         tgh = {}
-    # Proto-Min nucleus confidence from provenance
     prov_rows = defaultdict(list)
-    prov_conf = {}
+    proto_min = {}
     lp = paths.ROOT / "data" / "out" / "readings_long.parquet"
     if lp.exists():
         ldf = pd.read_parquet(lp, columns=["char", "column", "reading", "source", "conf"])
+        # what each Proto-Min form rests on, for the forms the dataset holds
+        shown = dict(ldf.loc[ldf["column"] == "Proto-Min", ["char", "reading"]].itertuples(index=False))
+        proto_min = {c: reconstruct.evidence(p) for c, p in reconstruct.reconstruct(ldf).items()
+                     if shown.get(c) == p.form}
         for r in ldf.itertuples(index=False):
             if len(r.char) != 1:
                 continue
             conf = None if r.conf is None or r.conf != r.conf else round(float(r.conf), 2)
             prov_rows[r.char].append([r.column, r.reading, r.source, conf])
-            if r.column == "Proto-Min" and r.source == "recon" and conf is not None:
-                prov_conf[r.char] = conf
 
     # Middle Chinese rows on one Guangyun backbone (mc_align)
     from . import mc_align
@@ -1202,7 +1205,7 @@ def build(out: Path = OUT, verbose=True):
         return r or 99999
     for ch, bucket in data.items():
         entry = build_entry(ch, bucket, zh.get(ch), meta, rank_of(ch) if rank_of(ch) < 99999 else 0,
-                            data, colidx, prov_conf, uh.get(ch))
+                            data, colidx, proto_min, uh.get(ch))
         if not entry:
             continue
         key = f"{ord(ch) >> 8:x}"

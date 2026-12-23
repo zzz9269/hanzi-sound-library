@@ -32,7 +32,8 @@ SOURCE_PRIORITY = {
     schema.SRC_WIKTIONARY: 7,
     schema.SRC_KAIKKI: 8,
     schema.SRC_MCPDICT: 9,
-    schema.SRC_RECON: 10,  # comparative reconstruction (Proto-Min)
+    schema.SRC_NORMAN: 10,  # Proto-Min, published
+    schema.SRC_RECON: 11,  # Proto-Min, worked out here (reconstruct.py)
     SRC_ML: 99,            # predictions always sort last
 }
 

@@ -61,7 +61,7 @@ def test_haikou_now_arrives_as_chao():
 
 # --------------------------------------- category superscripts stay digits --
 def test_proto_min_category_exempt():
-    assert ak.tones_to_chao("*tʰin¹", "Proto-Min") == "*tʰin¹"
+    assert ak.tones_to_chao("*thianᴬ", "Proto-Min") == "*thianᴬ"
 
 
 def test_baxter_mc_category_exempt():

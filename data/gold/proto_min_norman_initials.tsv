@@ -1,9 +1,7 @@
-# Proto-Min GOLD — INITIALS only (Norman's reconstructed onset per char). Used by
-# `python -m hanzihub.eval_protomin --onsets` for onset-slot validation at scale.
-# Verbatim from en.wikipedia Proto-Min (cites Norman 1974:32-33). proto_onset is the
-# Norman initial only (no rhyme/tone). Same no-fabrication rule as the full gold file.
-# Note: Norman's softened (*-p/*bh) and aspirated-sonorant (*lh/*mh/*nh/*ŋh) series
-# are real contrasts the reconstructor does NOT model — expected systematic misses.
+# Proto-Min GOLD: INITIALS only. Norman's example words for each initial, verbatim
+# from the English Wikipedia "Proto-Min" article (cites Norman 1974:32-33).
+# Shown by hanzihub/reconstruct.py where the dialects agree with it, and used to
+# score the method in hanzihub/eval_protomin.py. Never invent a row.
 char	proto_onset	citation
 拍	*ph	Norman 1974:32-33 (via en.wikipedia Proto-Min)
 破	*ph	Norman 1974:32-33 (via en.wikipedia Proto-Min)

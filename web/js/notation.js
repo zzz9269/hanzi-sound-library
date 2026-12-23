@@ -1,6 +1,6 @@
 // Reading the historical reconstructions: Old Chinese (Baxter–Sagart 2014,
-// Zhengzhang 2003), Middle Chinese (Baxter's system in IPA) and the app's
-// Proto-Min. Each form is split into symbols, every symbol gets a plain-English
+// Zhengzhang 2003), Middle Chinese (Baxter's system in IPA) and Proto-Min in
+// Norman's notation. Each form is split into symbols, every symbol gets a plain-English
 // explanation, and the same pass builds a rough respelling an English reader
 // can say (*l̥ˤi[n] → "hleen · throaty").
 //
@@ -110,6 +110,7 @@ function tokenize(s) {
 /** Analyse one form. Returns { respell, parts: [[symbol, explanation]] }. */
 export function analyse(form, sys) {
   if (sys === "tang") return analyseTang(form);
+  if (sys === "pm") return analyseMin(form);
   const toks = tokenize(form);
   const parts = [], seen = new Set();
   const add = (sym, txt) => { const k = sym + "|" + txt; if (!seen.has(k)) { seen.add(k); parts.push([sym, txt]); } };
@@ -142,7 +143,6 @@ export function analyse(form, sys) {
     if (SUP[tk] != null) {
       const n = SUP[tk];
       if (sys === "mc") add(tk, `tone ${n}: ${MC_TONE[n] || ""}`);
-      else if (sys === "pm") add(tk, `tone category ${n} of the reconstruction (Middle Chinese 平 上 去 入, each split by the old voicing of the initial)`);
       return;
     }
     if (tk === "ʰ") {
@@ -179,8 +179,7 @@ export function analyse(form, sys) {
     }
     const sym = tk.normalize("NFC");
     if (AFFRICATES[tk]) { add(sym, AFFRICATES[tk][1]); out += AFFRICATES[tk][0]; return; }
-    // i / u next to another vowel is a glide, as in Proto-Min *ui, *ai, *ia,
-    // which (unlike Baxter's IPA) doesn't mark it: 水 *ɕui → shwee, 來 *lai → ligh
+    // i / u next to another vowel is a glide even where it isn't marked as one
     const isV = (t) => !!t && VOWELS[t[0]] && !t.includes(NONSYL);
     if (VOWELS[b] && !nonsyl && "iu".includes(b) && !optional) {
       const nx = toks[i + 1], pv = toks[i - 1];
@@ -226,7 +225,7 @@ export function analyse(form, sys) {
       return;
     }
     if (final && "ptk".includes(b)) {
-      add(`-${sym}`, `a final ${b}, unreleased (like the k in “book” said without letting go)${sys === "mc" || sys === "pm" ? ": the entering tone (入聲)" : ""}`);
+      add(`-${sym}`, `a final ${b}, unreleased (like the k in “book” said without letting go)${sys === "mc" ? ": the entering tone (入聲)" : ""}`);
       out += b; return;
     }
     if (final && b === "j") { add("-j", "a final -y glide, as in “boy”"); out += "y"; return; }
@@ -246,6 +245,86 @@ function tidy(s) {
     .replace(/ahy(?![aeiou])/g, "igh").replace(/ahw(?![aeiou])/g, "ow")
     .replace(/ohy(?![aeiou])/g, "oy").replace(/ehy(?![aeiou])/g, "ay").replace(/ohw(?![aeiou])/g, "oh")
     .replace(/eey(?![aeiou])/g, "ee").replace(/oow(?![aeiou])/g, "oo");   // -ij, -uw: the glide is the vowel
+}
+
+// ----------------------------------------------------------- Proto-Min --
+// Norman's notation (1974, 1981): h after a letter is a puff of air, a leading
+// hyphen marks his "softened" initials, š ž tš dž are palatal, and the raised
+// letter is a tone class. Brackets are ours: what the dialects compared here
+// can't settle (hanzihub/reconstruct.py).
+const MIN_INI = {
+  p: ["p", "p as in “spin”: no puff of air"], t: ["t", "t as in “stop”: no puff of air"],
+  k: ["k", "k as in “skin”: no puff of air"], ts: ["ts", "ts as in “cats”"],
+  "tš": ["ch", "roughly ch as in “cheap”, without a puff of air"],
+  ph: ["ph", "p with a puff of air, as in “pin” (not an f)"], th: ["th", "t with a puff of air, as in “tin” (not the th of “thin”)"],
+  kh: ["kh", "k with a puff of air, as in “kin”"], tsh: ["tsh", "ts with a puff of air"],
+  "tšh": ["chh", "ch with a puff of air"],
+  b: ["b", "a voiced b"], d: ["d", "a voiced d"], g: ["g", "a voiced g as in “go”"],
+  dz: ["dz", "dz as in “adze”"], "dž": ["j", "roughly j as in “jeep”"],
+  bh: ["bh", "a voiced b with a puff of air. Every Min dialect has pʰ- here"],
+  dh: ["dh", "a voiced d with a puff of air. Every Min dialect has tʰ- here"],
+  gh: ["gh", "a voiced g with a puff of air. Every Min dialect has kʰ- here"],
+  dzh: ["dzh", "a voiced dz with a puff of air"], "džh": ["jh", "a voiced j with a puff of air"],
+  m: ["m", "m as in “me”"], n: ["n", "n as in “no”"], "ŋ": ["ng", "ng as in “sing”, here at the start of the word"], l: ["l", "l as in “leaf”"],
+  mh: ["mh", "an m said with a puff of breath: a second series of m, n, ng and l that Norman set up because the dialects split them by tone or sound"],
+  nh: ["nh", "an n said with a puff of breath: Norman's second n, kept apart by its tones and by h- in some Southern Min words"],
+  "ŋh": ["ngh", "an ng said with a puff of breath: Norman's second ng, which Southern Min turned into h-"],
+  lh: ["lh", "an l said with a puff of breath: Norman's second l, which Northern Min (Jian'ou) turned into s-"],
+  s: ["s", "s as in “see”"], "š": ["sh", "roughly sh as in “sheep”"], z: ["z", "z as in “zoo”"], "ž": ["zh", "the s in “measure”"],
+  x: ["h", "an h made at the back of the mouth, like the ch of Scottish “loch”"], "ɣ": ["gh", "the voiced partner of x: a soft, gargled g"],
+  "ɦ": ["h", "a breathy, voiced h, as in “ahead”"], "ʔ": ["'", "a glottal stop, the catch in “uh-oh”"],
+};
+const MIN_V = {
+  a: ["a", "an open a, further forward than ɑ: Norman keeps the two apart"], "ɑ": ["ah", "a far back in the mouth, as in “spa”"],
+  e: ["e", "e as in “bed”"], o: ["oh", "a pure o, as in “go” without the glide"], "ə": ["uh", "uh, the vowel in “about”"],
+  i: ["ee", "ee as in “see”"], u: ["oo", "oo as in “food”"], y: ["ü", "ee said with rounded lips (German ü)"],
+};
+const MIN_CLASS = {
+  "ᴬ": ["A", "平, the class of Middle Chinese level-tone words"], "ᴮ": ["B", "上, the class of Middle Chinese rising-tone words"],
+  "ᶜ": ["C", "去, the class of Middle Chinese departing-tone words"], "ᴰ": ["D", "入, words ending in -p, -t or -k"],
+};
+const MIN_RE = /^\*(\(-\)|-)?(\(ɦ\)|\[(?:ts|dz|s|z)\]h?|tšh?|džh?|tsh?|dzh?|[pbtdkgmnŋl](?:h|\(h\))?|[szšžxɣɦʔ])?([aɑeoəiuy]+)([mnŋptk]?)([ᴬᴮᶜᴰ])$/;
+
+function analyseMin(form) {
+  const m = form.normalize("NFC").match(MIN_RE);
+  if (!m) return { respell: "", parts: [] };
+  const [, soft = "", ini = "", vowels, coda, cls] = m;
+  const parts = [["*", "reconstructed: worked out by comparison, not directly recorded"]];
+  if (soft === "-") parts.push(["-", "a “softened” initial: a series Norman set up because Northern Min gives these words a different tone or a weaker consonant. How it sounded isn't known"]);
+  if (soft === "(-)") parts.push(["(-)", "this may have been one of Norman's “softened” initials; the dialects compared here don't show which"]);
+  let out = "";
+  const open = ini.match(/^\[(.+)\](h?)$/);
+  if (ini === "(ɦ)") parts.push(["(ɦ)", "the word may have begun with a breathy, voiced h; the dialects compared here don't show it"]);
+  else if (open) {
+    const a = open[1] + open[2], b = a.replace("s", "š").replace("z", "ž");
+    parts.push([ini, `${a} or ${b}: ${MIN_INI[a][1]}, or ${MIN_INI[b][1]}. The dialects compared here don't separate the two`]);
+    out = MIN_INI[a][0];
+  } else if (ini.endsWith("(h)")) {
+    const a = ini.slice(0, -3);
+    parts.push([ini, `${MIN_INI[a][1]}. Norman has two series, ${a} and ${a}h (with a puff of breath); the dialects compared here don't show which this was`]);
+    out = MIN_INI[a][0];
+  } else if (ini) { parts.push([ini, MIN_INI[ini][1]]); out = MIN_INI[ini][0]; }
+  // the main vowel is the most open one; i u y around it are glides
+  const vs = [...vowels];
+  let main = vs.findIndex((v) => !"iuy".includes(v));
+  if (main < 0) main = 0;
+  vs.forEach((v, i) => {
+    if (i === main) {
+      parts.push([v, MIN_V[v][1]]);
+      out += v === "e" && i === vs.length - 1 && !coda ? "eh" : v === "a" && (i === vs.length - 1 && !coda || vs[i + 1]) ? "ah" : MIN_V[v][0];
+    } else if (v === "y") { parts.push([v, "a short glide with rounded lips, like ü, before the main vowel"]); out += "ü"; }
+    else {
+      const on = i < main;
+      parts.push([v, `a short glide (${v === "i" ? "y" : "w"}) ${on ? "before" : "after"} the main vowel`]);
+      out += v === "i" ? "y" : "w";
+    }
+  });
+  if (coda) {
+    parts.push([`-${coda}`, "ptk".includes(coda) ? `a final ${coda}, unreleased (like the k in “book” said without letting go)` : `a final ${coda === "ŋ" ? "ng as in “sing”" : coda}`]);
+    out += coda === "ŋ" ? "ng" : coda;
+  }
+  parts.push([cls, `tone class ${MIN_CLASS[cls][0]}: ${MIN_CLASS[cls][1]}. A class, not a pitch: how the Proto-Min tones sounded isn't known`]);
+  return { respell: tidy(out), parts };
 }
 
 // ---------------------------------------------------------------- Tang --
@@ -350,7 +429,7 @@ function analyseTang(form) {
   return { respell: out + (tone ? ` · ${tone === "\u0300" ? "falling" : "rising"}` : ""), parts };
 }
 
-export const SYSTEM_NAME = { bs: "Baxter–Sagart", zz: "Zhengzhang", mc: "Middle Chinese (Baxter, IPA)", pm: "Proto-Min", tang: "Stimson (Tang)" };
+export const SYSTEM_NAME = { bs: "Baxter–Sagart", zz: "Zhengzhang", mc: "Middle Chinese (Baxter, IPA)", pm: "Proto-Min (Norman's notation)", tang: "Stimson (Tang)" };
 
 // Hangul syllable → Revised Romanization (single syllables, no assimilation),
 // as on the character page: 행 haeng, 금 geum, 김 gim.

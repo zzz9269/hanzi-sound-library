@@ -10,7 +10,7 @@ def test_superscript_contour_to_chao():
 
 def test_category_columns_exempt():
     assert merge.normalize_reading("tʰen¹", "Middle Chinese (Baxter)") == "tʰen¹"
-    assert merge.normalize_reading("*tʰin¹", "Proto-Min") == "*tʰin¹"
+    assert merge.normalize_reading("*thianᴬ", "Proto-Min") == "*thianᴬ"
 
 
 def test_class_digit_superscripts_left_alone():

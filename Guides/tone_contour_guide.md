@@ -32,10 +32,11 @@ rendered with the contour that source uses for the same tone category, so a
 column reads consistently. The provenance
 panel keeps the original source spellings.
 
-Two kinds of superscript number remain and are **deliberately not converted**,
-because they are tone *categories*, not pitches: Proto-Min `*tʰin¹` (the 8-way
-Min class 陰平…陽入) and Middle Chinese (Baxter) `tʰen¹` (平上去入). Reading
-`¹` there as "low pitch" would be wrong — nobody knows Proto-Min's pitch values.
+Two kinds of superscript remain and are **deliberately not converted**, because
+they are tone *categories*, not pitches: Proto-Min `*thianᴬ` (Norman's classes
+ᴬ ᴮ ᶜ ᴰ = 平 上 去 入) and Middle Chinese (Baxter) `tʰen¹` (¹⁻⁴ = 平上去入). Reading
+`¹` there as "low pitch" would be wrong, and nobody knows how the Proto-Min
+tones sounded.
 
 Two properties describe a tone: its **register** (overall high vs low) and its
 **contour** (level / rising / falling / dipping).

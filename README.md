@@ -51,8 +51,8 @@ reads them directly.
 * **Unified Chao tone letters** — every pitch contour displays as tone letters
   (`tin˥˥`, `tʰieŋ˥˥`); tone-*class* digits (Jyutping / Peng'im / Wugniu) are
   mapped through per-scheme citation-contour tables; tone-*category*
-  superscripts (Proto-Min `*tʰin¹`, Baxter MC `tʰen¹`) are deliberately left
-  as numbers. See `Guides/`.
+  superscripts (Baxter MC `tʰen¹`, Proto-Min `*thianᴬ`) are deliberately left
+  as they are. See `Guides/`.
 * **Sound-evolution tree with per-character sound laws** (`hanzihub/soundlaws.py`).
 * **反切 breakdown**, **reading search** (`tian`, `tin1`, `thien`, Baxter `then`),
   **Markdown export**.
@@ -126,7 +126,8 @@ hanzihub/
   sources/        one loader per source (uniform record shape)
   sinoxenic.py    Telex / Revised-Romanization / Yale converters
   merge.py        sources -> long table -> wide table (gap-fill + harmonise)
-  reconstruct.py  comparative Proto-Min reconstruction
+  reconstruct.py  Proto-Min: Norman's published forms + strict comparison of colloquial readings
+  eval_protomin.py  scores Proto-Min against published words
   impute.py       gated ML imputation (calibrated, abstains when unsure)
   build_dataset.py  CLI orchestrator
   build_web.py    dataset -> web/data/ shards

@@ -28,7 +28,8 @@ SRC_QIEYUN = "qieyun"
 SRC_KAIKKI = "kaikki"        # machine-readable Wiktionary (kaikki.org) — locality IPA
 SRC_MCPDICT = "mcpdict"      # 漢字音典 / MCPDict — Haikou (Hainanese) + Shexian (Hui)
 SRC_OKINAWAN = "okinawan"    # kaikki Okinawan (Ryukyuan) kanji readings
-SRC_RECON = "recon"          # comparative reconstruction (Proto-Min) — approximate, *-flagged
+SRC_NORMAN = "norman"        # Proto-Min as published by Jerry Norman (data/gold)
+SRC_RECON = "recon"          # Proto-Min worked out here from colloquial Min readings
 SRC_ML = "ml"
 
 # --------------------------------------------------------------------------

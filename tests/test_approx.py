@@ -79,9 +79,9 @@ def test_approx_html_ipa_column():
     assert out.startswith("<span") and "≈" in out and "˥" in out
 
 
-def test_approx_html_proto_min_keeps_category():
-    out = ak.approx_html("Proto-Min", "*tʰin¹")
-    assert "¹" in out and "˩" not in out
+def test_approx_html_leaves_normans_notation_alone():
+    # *th- is an aspirated t, *tš- a ch: not IPA, so no IPA respelling
+    assert ak.approx_html("Proto-Min", "*thianᴬ") == ""
 
 
 def test_approx_html_non_phonetic_column_empty():

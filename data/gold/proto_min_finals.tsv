@@ -1,0 +1,287 @@
+# Proto-Min GOLD: FINALS. Words that a published source assigns to one of Jerry
+# Norman's Proto-Min finals (Norman 1981, "The Proto-Min finals", Proceedings of
+# the International Conference on Sinology, Academia Sinica, pp. 35-73).
+#
+#   by = norman   Norman's own example word for that final
+#   by = wu       assigned to the class by Wu Rui-wen (吳瑞文) in a later paper
+#
+# Norman's book was not opened: his example words are taken from the papers named
+# after "via", which quote them. Wu writes some of the classes differently
+# (*-iau is his *-iɑu, *-eu his *-iau, *-an his *-ain, *-yn his *-ɨən,
+# *-iok his *-iɔk); the final column always uses NORMAN's symbol for the class.
+# Rules: never add a row without a published source; one final per character, so
+# a word that a paper reconstructs with two finals (坪 經) is left out.
+#
+# Consumed by hanzihub/reconstruct.py (published forms win) and by
+# `python -m hanzihub.eval_protomin` (the "wu" rows are the held-out test).
+char	final	by	citation
+書	y	norman	Norman 1981:39 (via Wu 2009:206)
+鼠	y	norman	Norman 1981:39 (via Wu 2009:206)
+鋸	y	norman	Norman 1981:39 (via Wu 2009:206)
+箸	y	norman	Norman 1981:39 (via Wu 2009:206)
+苧	uə	norman	Norman 1981:48 (via Wu 2009)
+初	uə	norman	Norman 1981:48 (via Wu 2009)
+梳	uə	norman	Norman 1981:48 (via Wu 2009)
+疏	uə	norman	Norman 1981:48 (via Wu 2009)
+細	e	norman	Norman 1981:38 (via Wu 2014:73)
+犁	e	norman	Norman 1981:38 (via Wu 2014:73)
+街	e	norman	Norman 1981:38 (via Wu 2014:73)
+賣	e	norman	Norman 1981:38 (via Wu 2014:73)
+雞	ie	norman	Norman 1981:46 (via Wu 2014:73)
+啼	ie	norman	Norman 1981:46 (via Wu 2014:73)
+弟	ie	norman	Norman 1981:46 (via Wu 2014:73)
+剃	ie	norman	Norman 1981:46 (via Wu 2014:73)
+臍	əi	norman	Norman 1981:42-43 (via Wu 2014:73, Wu 2017:163)
+使	əi	norman	Norman 1981:42-43 (via Wu 2014:73, Wu 2017:163)
+菜	əi	norman	Norman 1981:42-43 (via Wu 2014:73, Wu 2017:163)
+栽	əi	norman	Norman 1981:42-43 (via Wu 2014:73, Wu 2017:163)
+來	əi	norman	Norman 1981:42-43 (via Wu 2014:73, Wu 2017:163)
+治	əi	norman	Norman 1981:42-43 (via Wu 2014:73, Wu 2017:163)
+屎	əi	norman	Norman 1981:42-43 (via Wu 2014:73, Wu 2017:163)
+事	əi	norman	Norman 1981:42-43 (via Wu 2014:73, Wu 2017:163)
+袋	oi	norman	Norman 1981:43 (via Wu 2017:163, n. 33)
+火	oi	norman	Norman 1981:43 (via Wu 2017:163, n. 33)
+坐	oi	norman	Norman 1981:43 (via Wu 2017:163, n. 33)
+粿	oi	norman	Norman 1981:43 (via Wu 2017:163, n. 33)
+帶	ɑi	norman	Norman 1981:44-45 (via Wu 2017:163)
+蔡	ɑi	norman	Norman 1981:44-45 (via Wu 2017:163)
+蓋	ɑi	norman	Norman 1981:44-45 (via Wu 2017:163)
+蛇	iɑi	norman	Norman 1981:49 (via Wu 2017:165)
+紙	iɑi	norman	Norman 1981:49 (via Wu 2017:165)
+徛	iɑi	norman	Norman 1981:49 (via Wu 2017:165)
+寄	iɑi	norman	Norman 1981:49 (via Wu 2017:165)
+階	uəi	norman	Norman 1981:50 (via Wu 2017:164)
+改	uəi	norman	Norman 1981:50 (via Wu 2017:164)
+開	yəi	norman	Norman 1981:51 (via Wu 2017:164)
+喙	yi	norman	Norman 1981:41 (via en.wikipedia Proto-Min)
+衣	ui	norman	Norman 1981 (via Wu 2023:88, n. 51)
+幾	ui	norman	Norman 1981 (via Wu 2023:88, n. 51)
+氣	ui	norman	Norman 1981 (via Wu 2023:88, n. 51)
+厝	io	norman	Norman 1981:47 (via en.wikipedia Proto-Min)
+茄	iɑ	norman	Norman 1981:48 (via en.wikipedia Proto-Min)
+膠	au	norman	Norman 1981 (via Wu 2019:99)
+骹	au	norman	Norman 1981 (via Wu 2019:99)
+炒	au	norman	Norman 1981 (via Wu 2019:99)
+教	au	norman	Norman 1981 (via Wu 2019:99)
+椒	iau	norman	Norman 1981 (via Wu 2019:75, 99)
+薸	iau	norman	Norman 1981 (via Wu 2019:75, 99)
+少	iau	norman	Norman 1981 (via Wu 2019:75, 99)
+笑	iau	norman	Norman 1981 (via Wu 2019:75, 99)
+雕	eu	norman	Norman 1981 (via Wu 2019:75, 100)
+條	eu	norman	Norman 1981 (via Wu 2019:75, 100)
+鳥	eu	norman	Norman 1981 (via Wu 2019:75, 100)
+南	əm	norman	Norman 1973:235, 1981:53-54 (via en.wikipedia Proto-Min)
+鴿	əp	norman	Norman 1981:53 (via en.wikipedia Proto-Min)
+三	ɑm	norman	Norman 1981 (via Wu 2020:259)
+膽	ɑm	norman	Norman 1981 (via Wu 2020:259)
+敢	ɑm	norman	Norman 1981 (via Wu 2020:259)
+劦	ɑp	norman	Norman 1981:54 (via en.wikipedia Proto-Min)
+鉗	iam	norman	Norman 1981 (via Wu 2020:259)
+鹽	iam	norman	Norman 1981 (via Wu 2020:259)
+染	iam	norman	Norman 1981 (via Wu 2020:259)
+䭕	iɑm	norman	Norman 1981:56 (via en.wikipedia Proto-Min)
+新	in	norman	Norman 1981 (via Wu 2023:43, 86)
+認	in	norman	Norman 1981 (via Wu 2023:43, 86)
+筆	it	norman	Norman 1981 (via Wu 2023:43, 86)
+根	yn	norman	Norman 1981 (via Wu 2023:43, 82)
+筋	yn	norman	Norman 1981 (via Wu 2023:43, 82)
+近	yn	norman	Norman 1981 (via Wu 2023:43, 82)
+吞	un	norman	Norman 1981:57-58 (via Wu 2023, n. 25)
+睏	un	norman	Norman 1981:57-58 (via Wu 2023, n. 25)
+骨	ut	norman	Norman 1981:57-58 (via Wu 2023, n. 25)
+滑	ut	norman	Norman 1981:57-58 (via Wu 2023, n. 25)
+鱗	ən	norman	Norman 1981 (via Wu 2023:81)
+慢	ən	norman	Norman 1973:234 (via en.wikipedia Proto-Min)
+密	ət	norman	Norman 1981 (via Wu 2023:81)
+賊	ət	norman	Norman 1981:58 (via en.wikipedia Proto-Min)
+千	an	norman	Norman 1981:60 (via Wu 2012:178)
+閒	an	norman	Norman 1981:60 (via Wu 2012:178)
+反	an	norman	Norman 1981:60 (via Wu 2012:178)
+節	at	norman	Norman 1981:60 (via Wu 2012:178)
+山	ɑn	norman	Norman 1981:60 (via Wu 2012:178)
+炭	ɑn	norman	Norman 1981:60 (via Wu 2012:178)
+爛	ɑn	norman	Norman 1981:60 (via Wu 2012:178)
+葛	ɑt	norman	Norman 1981:60 (via Wu 2012:178)
+天	ian	norman	Norman 1981 (via Wu 2012:178)
+年	ian	norman	Norman 1981 (via Wu 2012:178)
+扇	ian	norman	Norman 1981 (via Wu 2012:178)
+篾	iat	norman	Norman 1981 (via Wu 2012:178)
+囝	iɑn	norman	Norman 1981:63 (via Wu 2012:178, 215)
+線	iɑn	norman	Norman 1981:63 (via Wu 2012:178, 215)
+鱔	iɑn	norman	Norman 1981:63 (via Wu 2012:178, 215)
+泄	iɑt	norman	Norman 1981:63 (via Wu 2012:178, 215)
+崩	eŋ	norman	Norman 1981:66 (via en.wikipedia Proto-Min)
+北	ek	norman	Norman 1981:66 (via en.wikipedia Proto-Min)
+墨	ek	norman	Norman 1981 (via Wu 2019:100, n. 40)
+牀	oŋ	norman	Norman 1981 (via Wu 2010, n. 28)
+霜	oŋ	norman	Norman 1981 (via Wu 2010, n. 28)
+囥	oŋ	norman	Norman 1981 (via Wu 2010, n. 28)
+生	aŋ	norman	Norman 1981:69-70 (via Wu 2010:297-298)
+坑	aŋ	norman	Norman 1981:69-70 (via Wu 2010:297-298)
+井	aŋ	norman	Norman 1981:69-70 (via Wu 2010:297-298)
+客	ak	norman	Norman 1981:69-70 (via Wu 2010:297-298)
+聽	iaŋ	norman	Norman 1981:69-70 (via Wu 2010:297-298)
+驚	iaŋ	norman	Norman 1981:69-70 (via Wu 2010:297-298)
+命	iaŋ	norman	Norman 1981:69-70 (via Wu 2010:297-298)
+鼎	iaŋ	norman	Norman 1981:35 (via en.wikipedia Proto-Min)
+壁	iak	norman	Norman 1981:69-70 (via Wu 2010:297-298)
+箬	iok	norman	Norman 1981:69 (via Wu 2010:307)
+𧚔	yŋ	norman	Norman 1988:232 (via en.wikipedia Proto-Min)
+單	ɑn	wu	Wu 2012:221-222
+旦	ɑn	wu	Wu 2012:221-222
+彈	ɑn	wu	Wu 2012:221-222
+散	ɑn	wu	Wu 2012:221-222
+肝	ɑn	wu	Wu 2012:221-222
+看	ɑn	wu	Wu 2012:221-222
+岸	ɑn	wu	Wu 2012:221-222
+寒	ɑn	wu	Wu 2012:221-222
+汗	ɑn	wu	Wu 2012:221-222
+旱	ɑn	wu	Wu 2012:221-222
+安	ɑn	wu	Wu 2012:221-222
+晏	ɑn	wu	Wu 2012:221-222
+盞	ɑn	wu	Wu 2012:221-222
+辣	ɑt	wu	Wu 2012:222
+礤	ɑt	wu	Wu 2012:222
+撒	ɑt	wu	Wu 2012:222
+割	ɑt	wu	Wu 2012:222
+渴	ɑt	wu	Wu 2012:222
+殺	ɑt	wu	Wu 2012:222
+斑	an	wu	Wu 2012:224-225
+板	an	wu	Wu 2012:224-225
+瓣	an	wu	Wu 2012:224-225
+間	an	wu	Wu 2012:224-225
+揀	an	wu	Wu 2012:224-225
+眼	an	wu	Wu 2012:224-225
+閑	an	wu	Wu 2012:224-225
+蓮	an	wu	Wu 2012:224-225
+殿	an	wu	Wu 2012:224-225
+先	an	wu	Wu 2012:224-225
+筅	an	wu	Wu 2012:224-225
+前	an	wu	Wu 2012:224-225
+肩	an	wu	Wu 2012:224-225
+繭	an	wu	Wu 2012:224-225
+研	an	wu	Wu 2012:224-225
+八	at	wu	Wu 2012:225
+拔	at	wu	Wu 2012:225
+瞎	at	wu	Wu 2012:225
+截	at	wu	Wu 2012:225
+鞭	ian	wu	Wu 2012:226
+變	ian	wu	Wu 2012:226
+棉	ian	wu	Wu 2012:226
+錢	ian	wu	Wu 2012:226
+箭	ian	wu	Wu 2012:226
+鮮	ian	wu	Wu 2012:226
+淺	ian	wu	Wu 2012:226
+纏	ian	wu	Wu 2012:226
+扁	ian	wu	Wu 2012:226
+片	ian	wu	Wu 2012:226
+麵	ian	wu	Wu 2012:226
+見	ian	wu	Wu 2012:226
+舷	ian	wu	Wu 2012:226
+硯	ian	wu	Wu 2012:226
+燕	ian	wu	Wu 2012:226
+鱉	iat	wu	Wu 2012:226-227
+裂	iat	wu	Wu 2012:226-227
+薛	iat	wu	Wu 2012:226-227
+舌	iat	wu	Wu 2012:226-227
+折	iat	wu	Wu 2012:226-227
+鐵	iat	wu	Wu 2012:226-227
+連	iɑn	wu	Wu 2012:228
+煎	iɑn	wu	Wu 2012:228
+癬	iɑn	wu	Wu 2012:228
+賤	iɑn	wu	Wu 2012:228
+件	iɑn	wu	Wu 2012:228
+熱	iɑt	wu	Wu 2012:228
+揭	iɑt	wu	Wu 2012:228
+貓	au	wu	Wu 2019:99, table 19
+焦	au	wu	Wu 2019:99, table 19
+礁	au	wu	Wu 2019:99, table 19
+樵	au	wu	Wu 2019:99, table 19
+橋	iau	wu	Wu 2019:99, table 19
+釣	iau	wu	Wu 2019:99, table 19
+糶	iau	wu	Wu 2019:99, table 19
+尿	iau	wu	Wu 2019:99, table 19
+叫	iau	wu	Wu 2019:99, table 19
+票	iau	wu	Wu 2019, tables 1, 4 and 8
+廟	iau	wu	Wu 2019, tables 1, 4 and 8
+蕉	iau	wu	Wu 2019, tables 1, 4 and 8
+小	iau	wu	Wu 2019, tables 1, 4 and 8
+潮	iau	wu	Wu 2019, tables 1, 4 and 8
+趙	iau	wu	Wu 2019, tables 1, 4 and 8
+招	iau	wu	Wu 2019, tables 1, 4 and 8
+照	iau	wu	Wu 2019, tables 1, 4 and 8
+燒	iau	wu	Wu 2019, tables 1, 4 and 8
+轎	iau	wu	Wu 2019, tables 1, 4 and 8
+腰	iau	wu	Wu 2019, tables 1, 4 and 8
+搖	iau	wu	Wu 2019, tables 1, 4 and 8
+窯	iau	wu	Wu 2019, tables 1, 4 and 8
+舀	iau	wu	Wu 2019, tables 1, 4 and 8
+料	eu	wu	Wu 2019:99, table 19
+彭	aŋ	wu	Wu 2010, tables 2 and 7
+盲	aŋ	wu	Wu 2010, tables 2 and 7
+撐	aŋ	wu	Wu 2010, tables 2 and 7
+更	aŋ	wu	Wu 2010, tables 2 and 7
+羹	aŋ	wu	Wu 2010, tables 2 and 7
+桁	aŋ	wu	Wu 2010, tables 2 and 7
+平	aŋ	wu	Wu 2010, tables 2 and 7
+柄	aŋ	wu	Wu 2010, tables 2 and 7
+病	aŋ	wu	Wu 2010, tables 2 and 7
+晴	aŋ	wu	Wu 2010, tables 2 and 7
+姓	aŋ	wu	Wu 2010, tables 2 and 7
+青	aŋ	wu	Wu 2010, tables 2 and 7
+醒	aŋ	wu	Wu 2010, tables 2 and 7
+鄭	aŋ	wu	Wu 2010, tables 2 and 7
+行	iaŋ	wu	Wu 2010, tables 3 and 8
+鏡	iaŋ	wu	Wu 2010, tables 3 and 8
+迎	iaŋ	wu	Wu 2010, tables 3 and 8
+影	iaŋ	wu	Wu 2010, tables 3 and 8
+餅	iaŋ	wu	Wu 2010, tables 3 and 8
+摒	iaŋ	wu	Wu 2010, tables 3 and 8
+名	iaŋ	wu	Wu 2010, tables 3 and 8
+嶺	iaŋ	wu	Wu 2010, tables 3 and 8
+請	iaŋ	wu	Wu 2010, tables 3 and 8
+倩	iaŋ	wu	Wu 2010, tables 3 and 8
+程	iaŋ	wu	Wu 2010, tables 3 and 8
+正	iaŋ	wu	Wu 2010, tables 3 and 8
+成	iaŋ	wu	Wu 2010, tables 3 and 8
+城	iaŋ	wu	Wu 2010, tables 3 and 8
+聲	iaŋ	wu	Wu 2010, tables 3 and 8
+聖	iaŋ	wu	Wu 2010, tables 3 and 8
+贏	iaŋ	wu	Wu 2010, tables 3 and 8
+廳	iaŋ	wu	Wu 2010, tables 3 and 8
+定	iaŋ	wu	Wu 2010, tables 3 and 8
+百	ak	wu	Wu 2010, tables 4 and 9
+伯	ak	wu	Wu 2010, tables 4 and 9
+拍	ak	wu	Wu 2010, tables 4 and 9
+白	ak	wu	Wu 2010, tables 4 and 9
+格	ak	wu	Wu 2010, tables 4 and 9
+擘	ak	wu	Wu 2010, tables 4 and 9
+麥	ak	wu	Wu 2010, tables 4 and 9
+脈	ak	wu	Wu 2010, tables 4 and 9
+冊	ak	wu	Wu 2010, tables 4 and 9
+隔	ak	wu	Wu 2010, tables 4 and 9
+拆	iak	wu	Wu 2010, tables 5, 6, 10 and 11
+額	iak	wu	Wu 2010, tables 5, 6, 10 and 11
+屐	iak	wu	Wu 2010, tables 5, 6, 10 and 11
+糴	iak	wu	Wu 2010, tables 5, 6, 10 and 11
+隻	iak	wu	Wu 2010, tables 5, 6, 10 and 11
+赤	iak	wu	Wu 2010, tables 5, 6, 10 and 11
+借	iok	wu	Wu 2010, tables 6 and 11
+石	iok	wu	Wu 2010, tables 6 and 11
+尺	iok	wu	Wu 2010, tables 6 and 11
+代	oi	wu	Wu 2017, tables 2, 7 and 13, p. 173
+災	oi	wu	Wu 2017, tables 2, 7 and 13, p. 173
+愛	oi	wu	Wu 2017, tables 2, 7 and 13, p. 173
+瀨	ɑi	wu	Wu 2017:163
+貧	in	wu	Wu 2023:87, table 29
+緊	in	wu	Wu 2023:87, table 29
+蜜	it	wu	Wu 2023:87, table 29
+日	it	wu	Wu 2023:87, table 29
+一	it	wu	Wu 2023:87, table 29
+閩	ən	wu	Wu 2023:81, table 25
+呻	ən	wu	Wu 2023:81, table 25
+漆	ət	wu	Wu 2023:81, table 25
+蝨	ət	wu	Wu 2023:81, table 25
+塵	yn	wu	Wu 2023:82, table 26
+巾	yn	wu	Wu 2023:82, table 26
+銀	yn	wu	Wu 2023:89

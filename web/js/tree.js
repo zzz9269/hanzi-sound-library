@@ -16,7 +16,7 @@
 import * as D from "./data.js";
 import { mergeForms, tangReadings, hangulRR, kanaRomaji } from "./notation.js";
 import { splitJa, splitKo, splitVi, splitCmn, splitYue, splitPoj, oldKanaRomaji, posKeys, sourceOf, settingsOf, showFin, koBase } from "./phono.js";
-import { refList } from "./refs.js";
+import { refList, minEvidence } from "./refs.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) =>
   ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -30,7 +30,7 @@ const NODES = [
 
   { id: "pmin", name: "Proto-Min", han: "原始閩語", x: 1, parent: "oc", cols: ["Proto-Min"], kind: "stage", fam: "min",
     era: "split c. Han dynasty", refs: ["ting", "bs33", "norman73"],
-    about: "Min is the one branch that does not descend from Qieyun Middle Chinese: it split off around the Han dynasty and keeps distinctions Middle Chinese had already lost. This reconstruction is the app's own, worked out from the Min daughters by the comparative method; no published Proto-Min covers every character." },
+    about: "Min is the one branch that does not descend from Qieyun Middle Chinese: it split off around the Han dynasty and keeps distinctions Middle Chinese had already lost. Forms are in Jerry Norman's system: his own where they are published, otherwise worked out from everyday Min readings that all fit. Words the dialects don't settle have no form here." },
   { id: "coastal", name: "Coastal Min", han: "沿海閩語", x: 2, parent: "pmin", kind: "group", fam: "min",
     about: "Norman's Coastal Min: Southern Min and Eastern Min (and Puxian, not shown)." },
   { id: "smin", name: "Southern Min", han: "閩南語", x: 3, parent: "coastal", kind: "group", fam: "min",
@@ -369,7 +369,7 @@ export function treeHTML(e, ch, all) {
       g.rs.map((r) => esc(r.t) + (STRAT[r.k] ? `<sup class="t-k ${r.k}" title="${STRAT[r.k][1]}">${STRAT[r.k][0]}</sup>` : "")
         + (r.m ? '<b class="badge-ml" title="Machine-predicted, not attested in a source">ML</b>' : "")).join(" · ")}</span>${
       g.rs.some((r) => r.old) ? `<span class="t-old" title="Spelling before 1946, closer to the older sound">earlier ${esc(g.rs.filter((r) => r.old).map((r) => r.old).join(" · "))}</span>` : ""}`).join("");
-    const empty = n.kind === "stage" && !rd ? `<span class="t-rd none">no reading recorded</span>` : "";
+    const empty = n.kind === "stage" && !rd ? `<span class="t-rd none">${n.id === "pmin" ? "not settled" : "no reading recorded"}</span>` : "";
     return `<button class="t-node ${n.kind || "leaf"} f-${n.fam}${n.loan ? " loan" : ""}" data-node="${n.id}"
       style="left:${X(n)}px;top:${Y(n.id)}px${n.x === 4 ? `;width:${LEAF_W}px` : ""}">
       <span class="t-name">${esc(n.name)}${n.kind === "group" ? "" : ` <span class="han">${esc(n.han)}</span>`}</span>
@@ -535,9 +535,9 @@ export function bindTree(root, e) {
     const lawHTML = li
       ? `<h4>What changed for this character${pos ? ` <span class="han">(${esc(pos)})</span>` : ""}</h4><ul>${li}</ul>`
       : layer || n.kind || n.noEdge || ["toon", "sj"].includes(n.id) ? "" : pos && !layer ? `<p class="muted">No textbook sound change singles this character out here; its form follows the branch's regular correspondences.</p>` : "";
-    const conf = n.id === "pmin" ? (e.n?.[D.colIdx("Proto-Min")] || [])[0]?.conf : null;
-    const confHTML = conf != null
-      ? `<p class="muted">For ${esc(e.ch || "")} the Min daughters agree on the reconstructed vowel ${Math.round(conf * 100)}%; onset, coda and tone are anchored on Middle Chinese categories.</p>` : "";
+    const ev = n.id === "pmin" ? minEvidence((e.n?.[D.colIdx("Proto-Min")] || [])[0]) : null;
+    const confHTML = !ev ? "" : ev.line ? `<p class="pm-line">${ev.line}</p>${ev.html}`
+      : `<p class="muted">${esc(e.ch || "This character")} has no Proto-Min form here: no full form was found in print, and its Min readings don't settle on one.</p>`;
     const evidence = layer ? "" : evidenceHTML(e, n, C, pos);
     const which = !many || !C || layer || !(li || CORR[n.id]) ? ""
       : idx < 0 ? `<p class="t-small">${esc(e.ch || "This character")} has ${poses.length} Middle Chinese readings (<span class="han">${esc(poses.join("、"))}</span>), and none clearly fits this one, so no sound changes are given.</p>`
