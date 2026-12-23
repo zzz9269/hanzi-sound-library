@@ -311,18 +311,28 @@ function readings(e, node) {
   return out;
 }
 
-export function treeHTML(e, ch) {
+// The less common dialects, left out until the button is pressed, as on the
+// Readings view. The historical stages and the borrowed readings always show.
+const MORE = new Set(["hai", "emin", "nmin", "jin", "wu", "hui", "xia", "gan", "hak"]);
+
+/** `all`: with the less common dialects. Left out, they show only when there
+ *  is no other modern reading to show. */
+export function treeHTML(e, ch, all) {
   const R = Object.fromEntries(NODES.map((n) => [n.id, n.cols || n.ja ? readings(e, n) : []]));
+  const more = NODES.filter((n) => MORE.has(n.id) && R[n.id].length);
+  all ??= !NODES.some((n) => !n.kind && !MORE.has(n.id) && R[n.id].length);
   // which nodes show: leaves with a reading, groups with a visible child,
-  // stages always (structural), Proto-Min only when a Min daughter shows
+  // stages always (structural), Proto-Min only when a Min daughter has a
+  // reading, folded away or not
+  const hasMin = NODES.some((n) => n.fam === "min" && !n.kind && R[n.id].length);
   const kids = {};
   NODES.forEach((n) => n.parent && (kids[n.parent] = kids[n.parent] || []).push(n.id));
   const vis = {};
   const visit = (id) => {
     const n = BY_ID[id];
     const childVis = (kids[id] || []).map(visit).some(Boolean);
-    vis[id] = n.kind === "stage" ? (id === "pmin" ? childVis : true)
-      : n.kind === "group" ? childVis : R[id].length > 0;
+    vis[id] = n.kind === "stage" ? (id === "pmin" ? hasMin : true)
+      : n.kind === "group" ? childVis : R[id].length > 0 && (all || !MORE.has(id));
     return vis[id];
   };
   visit("oc");
@@ -372,6 +382,8 @@ export function treeHTML(e, ch) {
   return `<div class="t-periods" role="group" aria-label="Pick out a period">${PERIODS.map((x) =>
       `<button data-period="${x.id}" aria-pressed="false"><b>${esc(x.name)}</b>${x.when ? `<small>${esc(x.when)}</small>` : ""}</button>`).join("")}</div>
     <p class="t-period-text" id="t-period-text" hidden></p>
+    ${more.length ? `<div class="t-more"><button class="btn" id="t-more" aria-expanded="${all}">${all ? "Hide" : "Show"} ${more.length} more dialect${more.length > 1 ? "s" : ""}</button>${
+      all ? "" : `<span>${esc(more.map((n) => n.name).join(", "))}</span>`}</div>` : ""}
     <p class="tree-hint">Swipe sideways to follow each branch from Old Chinese to today →</p>
     <div class="tree-scroll"><div class="tree" style="width:${W}px;height:${H}px">
       ${head}
@@ -462,6 +474,26 @@ export function bindTree(root, e) {
     return sourceOf(C, CORR[own.id][0], r.sp, r.c, poses);
   };
   const detail = root.querySelector("#tree-detail");
+  // the button: draw the tree again with or without the less common dialects,
+  // keeping the period, the sideways scroll and the open explanation
+  const more = root.querySelector("#t-more");
+  more?.addEventListener("click", () => {
+    const card = root.querySelector(".tree-card"), left = root.querySelector(".tree-scroll").scrollLeft;
+    const period = root.querySelector('[data-period][aria-pressed="true"]')?.dataset.period;
+    const node = root.querySelector(".t-node.sel")?.dataset.node, edge = root.querySelector("[data-edge].sel")?.dataset.edge;
+    const text = detail.innerHTML;
+    card.innerHTML = treeHTML(e, e.ch || "", more.getAttribute("aria-expanded") !== "true");
+    bindTree(root, e);
+    if (period) root.querySelector(`[data-period="${period}"]`).click();
+    const box = node && root.querySelector(`.t-node[data-node="${node}"]`);
+    if (box) {
+      box.classList.add("sel");
+      if (edge) root.querySelector(`[data-edge="${edge}"]`)?.classList.add("sel");
+      root.querySelector("#tree-detail").innerHTML = text;
+    }
+    root.querySelector(".tree-scroll").scrollLeft = left;
+    root.querySelector("#t-more").focus({ preventScroll: true });
+  });
   // fade the right edge while more of the tree is off-screen; hide the swipe
   // hint when it all fits
   const sc = root.querySelector(".tree-scroll"), hint = root.querySelector(".tree-hint");

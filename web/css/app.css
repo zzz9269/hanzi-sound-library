@@ -586,6 +586,8 @@ details.fold > .fold-body { border-top: 1px solid var(--line); }
 .t-periods small { color: var(--muted); font-size: 11px; }
 .t-periods button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
 .t-period-text { margin: 0 16px 10px; font-size: 13.5px; color: var(--ink-2); }
+.t-more { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 2px 16px 12px; }
+.t-more span { flex: 1 1 220px; color: var(--muted); font-size: 13px; }
 .t-way { font-family: var(--font-ipa); }
 .t-way .pill { font-family: var(--font-ui); margin-right: 4px; }
 .t-way .pill.loan { color: var(--plum); }
