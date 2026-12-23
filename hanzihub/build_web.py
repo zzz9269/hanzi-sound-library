@@ -924,6 +924,7 @@ def share_ja_types(jt: dict, entries: dict, colidx: dict) -> dict[str, dict]:
 # How Japanese reads each written word, from JMdict (ja_words.py)
 JA_WORDS = paths.DATA_DIR / "raw" / "jmdict" / "ja_words.json"
 JA_VERBS = JA_WORDS.with_name("ja_verbs.json")      # and its verbs' stems (ja_verbs.py)
+JA_SINGLE = JA_WORDS.with_name("ja_single.json")    # and one kanji by itself (ja_single.py)
 KANJI_VARIANTS = Path(__file__).resolve().parent / "data" / "kanji_variants.json"
 
 
@@ -946,6 +947,13 @@ def word_readings_ja(entries: dict, source: Path = JA_WORDS) -> tuple[dict[str, 
             if first in entries:
                 out[first][w] = r
     return dict(out), {c: js for c, js in kj.items() if c in entries}
+
+
+def kanji_alone_ja(entries: dict) -> dict[str, dict[str, str]]:
+    """{人: {"": "ひと", "#": "にん", "~": "じん"}}: one kanji by itself, by
+    what is around it, also under the characters it can be typed as (國 for 国)."""
+    by = word_readings_ja(entries, JA_SINGLE)[0]
+    return {c: m.get(c) or next(iter(m.values())) for c, m in by.items()}
 
 
 def word_readings_yue_nan(entries: dict, colidx: dict) -> dict[str, dict]:
@@ -1256,6 +1264,8 @@ def build(out: Path = OUT, verbose=True):
         shards[f"{ord(first) >> 8:x}"][first]["xj"] = dict(sorted(words.items()))
     for first, stems in word_readings_ja(all_entries, JA_VERBS)[0].items():
         shards[f"{ord(first) >> 8:x}"][first]["xv"] = dict(sorted(stems.items()))
+    for first, reads in kanji_alone_ja(all_entries).items():
+        shards[f"{ord(first) >> 8:x}"][first]["xs"] = reads
     for c, js in jf.items():
         shards[f"{ord(c) >> 8:x}"][c]["jf"] = js
     if verbose and xj:

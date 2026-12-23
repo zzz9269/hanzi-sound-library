@@ -10,6 +10,7 @@
 // tells 開けて (開ける, あける) from 開いて (開く, ひらく).
 import * as D from "./data.js";
 import { isKata } from "./notation.js";
+import { numberWord, readAlone } from "./ja-alone.js";
 
 // ------------------------------------------------------- how verbs change --
 // "a>b": a, then whatever the list b allows. "=" ends on the 〜ます form
@@ -176,7 +177,7 @@ const FORM_FIRST = new Set(["滑り", "紛れ", "出掛け", "熟し"]);
 const SUFFIX = { 通り: "どおり", 好き: "ずき", 作り: "づくり", 絡み: "がらみ" };
 // kana that can come right after a noun. Others belong to its last kanji:
 // 成人向け is 成人 + 向け, not the word 成人向 + け
-const AFTER_NOUN = /^([はがをにのともでへやかねよさしだなどばごじちおあこそほわぜぞゆ]|す(?!ぎ)|ま(?![なずれせ])|ら(?![なずれせ])|くらい|ください|くん|くれ|ぐらい|っぽ|って|つ[きい]|み[たなん]|た[ちだめら]|き[りっ]|い[たるまてなくらか]|け[どれん]|ず[つく]|う[ちしえ]|てき|えば)/;
+const AFTER_NOUN = /^([はがをにのともでへやかねよさしだなどばごじちおあこそほわぜぞゆ]|す(?!ぎ)|ま(?![なずれせ])|ら(?![なずれせ])|せ(?=[ずよりぬねん]|ざる)|くらい|ください|くん|くれ|ぐらい|っぽ|って|つ[きい]|み[たなん]|た[ちだめら]|き[りっ]|い[たるまてなくらかつ]|け[どれん]|ず[つくっ]|んち|め[がち]|う[ちしえ]|てき|えば)/;
 const COUNTED = /^[一二三四五六七八九十百千][個円頭品台本枚匹回度番階人年月日時分秒歳才週室窓石ヶケか]/;
 const hasKana = (list) => list.some((c) => /[ぁ-ヿ]/.test(c));
 /** Whether to look for Japanese names in this text. */
@@ -188,8 +189,9 @@ export const mayHaveNames = (list) => list.length <= JA_NAME_MAX || hasKana(list
  *  spellings (學生 → 学生). `names` (D.jaNames) adds place names, surnames and
  *  people (藻岩 もいわ). Text without kana may be Chinese, so there names count
  *  only when words and names together account for every kanji. A verb or
- *  adjective is read in the form it is in (食べました). A kanji in none of
- *  these shows its on'yomi and a kun'yomi: which applies isn't known. */
+ *  adjective is read in the form it is in (食べました), and one kanji by
+ *  itself by what is around it (人 ひと, 3人 にん; ja-alone.js). A kanji in none
+ *  of these shows its on'yomi and a kun'yomi: which applies isn't known. */
 export function jaCells(list, ents, { overrides = null, base = "", names = null } = {}) {
   const n = list.length, kana = hasKana(list);
   const spelled = (i, L) => {
@@ -227,6 +229,7 @@ export function jaCells(list, ents, { overrides = null, base = "", names = null 
     return /^語っ?て/.test(f.w) && /[ァ-ヶー]/.test(list[i - 1] || "") ? null : f;       // アラビア語って
   };
   const word = (i, L) => {
+    if (/[0-9０-９]/.test(list[i])) return kana && L > 1 && L < 7 ? numberWord(list, i, L) : null;
     const d = listed(i, L), f = form(i, L);
     if (!d || !f || d.joined) return d || f;
     // both a word of its own and a form: 話し. The word wins (怒り いかり,
@@ -313,6 +316,13 @@ export function jaCells(list, ents, { overrides = null, base = "", names = null 
   });
   const at = new Map(words.map(([i, d, L]) => [i, { ...d, L }]));
   const cells = [];
+  // a kanji by itself: only in text with kana, as other text may be Chinese
+  let unread = false;                                         // the one just before had no sure reading
+  const alone = (i) => {
+    const xs = ents[i]?.xs, p = list.slice(Math.max(0, i - 8), i).join(""), q = list.slice(i + 1, i + 9).join("");
+    const next = D.isHan(list[i + 1] || "") ? (at.has(i + 1) ? "word" : "loose") : "";
+    return kana ? readAlone(spelled(i, 1), xs, p, q, { loose: unread, next, noun: !/^[ぁ-ゖ]/.test(q) || AFTER_NOUN.test(q), count: ents[i + 1]?.xs?.["#"] }) : null;
+  };
   for (let i = 0; i < list.length;) {
     const m = at.get(i), ch = list[i], pos = `${base}${i}`;
     if (m) {
@@ -320,6 +330,7 @@ export function jaCells(list, ents, { overrides = null, base = "", names = null 
       cells.push({ ch: list.slice(i, i + m.L).join(""), r: { t: m.reads.slice(0, k).join("／"), e: "" }, han: true, pos, how: "word", known: true,
         word: { spelling: m.w, also: m.reads.slice(k), name: m.name, unclear: m.unclear, asName: m.asName, looked: !!names, form: m.form, of: m.of } });
       i += m.L;
+      unread = false;
       continue;
     }
     const e = ents[i], rs = e?.v?.[D.colIdx("Japanese")] || [];
@@ -328,10 +339,13 @@ export function jaCells(list, ents, { overrides = null, base = "", names = null 
     const on = rs.find((r) => isKata(r.t)), kuns = rs.filter((r) => !isKata(r.t)).map((r) => r.t), att = e?.jt?.k;
     const kun = (att && (kuns.find((k) => att.includes(k)) || att[0])) || kuns[0] || "";
     let r = on ? { ...on } : kun ? { t: kun } : null;
-    const o = overrides?.get(pos);
+    const o = overrides?.get(pos), a = !o && D.isHan(ch) && alone(i);
     if (o) r = { t: o };
-    cells.push({ ch, r, han: D.isHan(ch), pos, poly: !o && rs.length > 1, how: o ? "picked" : "", known: !!e,
-      kun: !o && on ? kun.replace(/[.\-]/g, "") : "", kana: true, looked: !!names });
+    if (a) r = { t: a.reads.slice(0, a.unclear ? 2 : 1).join("／") };
+    unread = D.isHan(ch) && !o && !a;
+    cells.push({ ch, r, han: D.isHan(ch), pos, poly: a ? a.unclear || a.reads.length > 1 : !o && rs.length > 1, how: o ? "picked" : "", known: !!e,
+      kun: !o && !a && on ? kun.replace(/[.\-]/g, "") : "", kana: true, looked: !!names,
+      alone: a ? { also: a.reads.slice(a.unclear ? 2 : 1), unclear: a.unclear, number: a.number } : null });
     i++;
   }
   return cells;

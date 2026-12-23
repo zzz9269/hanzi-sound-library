@@ -635,7 +635,7 @@ function wordReadings(list, ents, key = "x") {
 /** What the Japanese line shows: names, other readings, and kanji that are in
  *  no word or name the dictionaries have. */
 function jaNote(cells) {
-  const han = cells.filter((c) => c.han), loose = han.filter((c) => !c.word);
+  const han = cells.filter((c) => c.han), loose = han.filter((c) => !c.word && !c.alone);
   const also = han.filter((c) => c.word?.also.length);
   const parts = [];
   const J = (t) => `<span class="han">${esc(t)}</span>`;
@@ -647,7 +647,13 @@ function jaNote(cells) {
   const either = uniq(han.filter((c) => c.word?.form && c.word.unclear));
   const of = (w, r) => (w.of?.[r] && w.of[r][0] !== w.form[0] ? ` (${w.of[r][0]})` : "");
   if (either.length) parts.push(`${either.map(({ word: w, r }) => { const [a, b] = r.t.split("／"); return `${J(w.spelling)} can be ${J(a)}${of(w, b) ? ` (${J(w.form[0])})` : ""} or ${J(b + of(w, b))}`; }).join("; ")}. Which one depends on what is meant.`);
-  if (also.length) parts.push(`Also read: ${uniq(also).map(({ word: w }) => `${J(w.spelling)} ${J(w.also.map((r) => r + of(w, r)).join("、"))}`).join("; ")}.`);
+  // one kanji by itself: 方 ほう or かた
+  const byItself = (cs) => [...new Map(cs.map((c) => [c.ch + c.r.t + c.alone.also, c])).values()];
+  const two = byItself(han.filter((c) => c.alone?.unclear));
+  if (two.length) parts.push(`${two.map((c) => `${J(c.ch)} can be ${c.r.t.split("／").map(J).join(" or ")} here`).join("; ")}.`);
+  const others = [...uniq(also).map(({ word: w }) => `${J(w.spelling)} ${J(w.also.map((r) => r + of(w, r)).join("、"))}`),
+    ...byItself(han.filter((c) => c.alone?.also.length)).map((c) => `${J(c.ch)} ${J(c.alone.also.join("、"))}`)];
+  if (others.length) parts.push(`Also read: ${others.join("; ")}.`);
   const asName = uniq(han.filter((c) => c.word?.asName));
   if (asName.length) parts.push(`As a name: ${asName.map((c) => `${J(c.word.spelling)} ${esc(c.word.asName.join("、"))}`).join("; ")}.`);
   if (loose.length) {
@@ -661,7 +667,7 @@ function jaNote(cells) {
 }
 
 const CLAUSE_END = /[，,、；;：:。！？!?]/;
-function rubyCell({ ch, r, han, pos, poly, known, word, kun, kana }) {
+function rubyCell({ ch, r, han, pos, poly, known, word, alone, kun, kana }) {
   // a Japanese word: one reading over all its kanji, each still tappable
   if (word) {
     const tip = [word.form && word.form[0] !== word.spelling ? `A form of ${word.form.join(" ")}` : "", word.also.length ? `Also read ${word.also.join("、")}` : ""].filter(Boolean).join(". ");
@@ -674,6 +680,7 @@ function rubyCell({ ch, r, han, pos, poly, known, word, kun, kana }) {
   const en = kana && r ? `<span class="en">${esc(jaRoman(r.t))}${kun ? ` · 訓 ${esc(kun)}` : ""}</span>`
     : r?.e ? `<span class="en">≈ ${esc(r.e)}</span>` : "";
   const tip = !r ? (known ? "No reading recorded in this variety" : "This character isn't in the dictionary yet")
+    : alone ? (alone.also.length ? `Also read ${alone.also.join("、")}` : "")
     : poly ? "This character has other readings here: tap to choose" : "";
   return `<button class="ruby" data-ch="${esc(ch)}"${pos != null ? ` data-pos="${esc(pos)}"` : ""}${tip ? ` title="${esc(tip)}"` : ""}>${rt}<span class="rb">${esc(ch)}</span>${en}</button>`;
 }
@@ -707,7 +714,9 @@ function lineAudio(colId, cells, text) {
   }
   // Japanese: only when every kanji is in a word whose reading is known
   if (colId === "Japanese On")
-    return han.length && han.every((c) => c.word && !c.word.unclear) ? ttsBtn(cells.map((c) => (c.word ? c.r.t : c.ch)).join(""), "ja-JP", { label: "Play in Japanese" }) : "";
+    // (after a number the voice joins the two itself: 10分 じゅっぷん)
+    return han.length && han.every((c) => (c.word || c.alone) && !(c.word || c.alone).unclear)
+      ? ttsBtn(cells.map((c) => (c.word || c.alone && !c.alone.number ? c.r.t : c.ch)).join(""), "ja-JP", { label: "Play in Japanese" }) : "";
   if (MIN_LANGS.has(colId)) {
     // one syllable at a time, citation tone: no tone sandhi (see MIN_NOTE)
     const urls = han.map((c) => A.keyUrl(c.r?.a)).filter(Boolean);
@@ -888,7 +897,9 @@ async function peek(ch, pos = null) {
   // on the Read page: let the reader pick which reading this character has here
   let choose = "";
   if (pos != null && readerCtx) {
-    const rs = e.v?.[D.colIdx(readerCtx.lang === "Japanese On" ? "Japanese" : readerCtx.lang)] || [];
+    const ja = readerCtx.lang === "Japanese On", own = e.v?.[D.colIdx(ja ? "Japanese" : readerCtx.lang)] || [];
+    // in Japanese, the readings it has by itself come first
+    const rs = ja ? [...new Set([...Object.values(e.xs || {}).flatMap((x) => x.split(/[,／]/)), ...own.map((r) => r.t)])].map((t) => ({ t })) : own;
     const curT = readerCtx.out.querySelector(`button.ruby[data-pos="${CSS.escape(pos)}"] .rt`)?.textContent;
     if (rs.length > 1) {
       choose = `<div class="peek-choose"><div class="eyebrow">Reading here in ${esc(langName(readerCtx.lang))}</div><div class="chips">${rs.map((r) =>

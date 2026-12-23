@@ -8,7 +8,7 @@ const DATA = "hz-data";
 const FONTS = "hz-fonts";
 const SHELL_FILES = [
   "./", "index.html", "manifest.webmanifest", "css/app.css",
-  "js/app.js", "js/data.js", "js/audio.js", "js/wikt.js", "js/tree.js", "js/refs.js", "js/phono.js", "js/compare.js", "js/notation.js", "js/dict.js", "js/ja.js",
+  "js/app.js", "js/data.js", "js/audio.js", "js/wikt.js", "js/tree.js", "js/refs.js", "js/phono.js", "js/compare.js", "js/notation.js", "js/dict.js", "js/ja.js", "js/ja-alone.js",
   "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png",
 ];
 
