@@ -59,10 +59,15 @@ async function copyText(text) {
 
 const kangxi = (n) => (n >= 1 && n <= 214 ? String.fromCodePoint(0x2f00 + n - 1) : "");
 const COL = (id) => D.cols()[D.colIdx(id)];
-const SINITIC = () => D.cols().filter((c) => c.section === "sinitic");
+const SG = "Hokkien (Singapore)";            // stored last, shown after Taiwanese Hokkien
+const SINITIC = () => {
+  const cs = D.cols().filter((c) => c.section === "sinitic" && c.id !== SG), sg = D.cols().find((c) => c.id === SG);
+  if (sg) cs.splice(cs.findIndex((c) => c.id === "Hokkien") + 1, 0, sg);
+  return cs;
+};
 // looked up first; the other dialects are behind a button (moreLangs)
-const MAIN_LANGS = new Set(["Mandarin", "Cantonese", "Hokkien", "Teochew"]);
-const READ_LANGS = ["Mandarin", "Cantonese", "Hokkien", "Teochew", "Hakka", "Wu",
+const MAIN_LANGS = new Set(["Mandarin", "Cantonese", "Hokkien", SG, "Teochew"]);
+const READ_LANGS = ["Mandarin", "Cantonese", "Hokkien", SG, "Teochew", "Hakka", "Wu",
   "Eastern Min (Fuzhou)", "Northern Min (Jian'ou)", "Hainanese (Haikou)", "Hui (Shexian)",
   "Gan", "Xiang", "Jin", "Korean (Hangul)", "Vietnamese", "Japanese On",
   "Middle Chinese (Baxter)", "Old Chinese (Zhengzhang)"];
@@ -159,14 +164,29 @@ const toneHTML = (r, mc = false) => r.c ? `<a class="tc" href="#/tones" title="$
   ? `${r.c}: this reading had the ${TONE_NAME[r.c[0]]} tone in Middle Chinese, the source of every tone class above`
   : toneTitle(r.c))}">${esc(r.c)}</a>` : "";
 
+// Singaporean Hokkien: how each reading is known
+const SG_KIND = { g: ["general", "General Hokkien: not recorded for Singapore itself"],
+  f: ["worked out", "Places differ on this one: the reading most likely in Singapore, worked out here"] };
+function sgSource(rs) {
+  const has = (f) => rs.some(f), out = [];
+  if (has((r) => !r.s && !r.w)) out.push("No label: Wiktionary lists the reading for Singapore.");
+  if (has((r) => r.w)) out.push("“in …”: Wiktionary (or, for a few, Wikipedia) records that word for Singapore, and this is how the character is read in it.");
+  if (has((r) => r.s === "g")) out.push("<b>General</b>: the reading Hokkien has at large. Nothing records it for Singapore, but it probably holds there.");
+  if (has((r) => r.s === "f")) out.push("<b>Worked out</b>: Hokkien places differ here, so this is the reading of the places that agree with Singapore most often.");
+  if (has((r) => r.s)) out.push("Tested on characters whose Singapore readings are well recorded, by hiding those readings: about 9 in 10 first guesses were right.");
+  return `<details class="note pm-why"><summary>Where this comes from</summary>${out.map((t) => `<p>${t}</p>`).join("")}</details>`;
+}
+
 function readingHTML(r, { audio = "", mc = false } = {}) {
   const k = STRATUM[r.k];
-  return `<span class="reading${r.m ? " ml" : ""}"><span class="t">${esc(r.t)}</span>`
+  if (r.s) r = { ...r, tag: SG_KIND[r.s][0], tip: SG_KIND[r.s][1] };
+  else if (r.w) r = { ...r, tag: `in ${r.w}`, tip: `Recorded for Singapore in the word ${r.w}` };
+  return `<span class="reading${r.m ? " ml" : ""}${r.s ? " unsure" : ""}"><span class="t">${esc(r.t)}</span>`
     + toneHTML(r, mc)
     + (k ? `<span class="badge-k ${r.k}" title="${esc(k[1])}">${k[0]}</span>` : "")
     + (r.q ? `<span class="badge-q" title="Unverified spelling: from a survey spreadsheet that writes one letter for two vowels">?</span>` : "")
     + (r.m ? `<span class="badge-ml" title="Machine-predicted: inferred by a model, not attested in a source">ML</span>` : "")
-    + (r.e ? `<span class="e">${esc(r.e)}</span>` : "") + (r.tag ? `<span class="tag">${esc(r.tag)}</span>` : "") + (r.rom ? `<span class="rom">${esc(r.rom)}</span>` : "") + audio + `</span>`;
+    + (r.e ? `<span class="e">${esc(r.e)}</span>` : "") + (r.tag ? `<span class="tag"${r.tip ? ` title="${esc(r.tip)}"` : ""}>${esc(r.tag)}</span>` : "") + (r.rom ? `<span class="rom">${esc(r.rom)}</span>` : "") + audio + `</span>`;
 }
 
 function rowAudio(col, e, r) {
@@ -179,6 +199,7 @@ function rowHTML(col, e, extra = "") {
   const roms = e.v?.[k] || [];
   const ipas = e.i?.[k] || [];
   if (!roms.length && !ipas.length) return "";
+  if (col.id === SG && !extra) extra = sgSource(roms);
   let main = roms.length ? roms : ipas;
   const perReading = roms.some((r) => r.a);
   const items = main.map((r) => readingHTML(r, { audio: perReading ? rowAudio(col, e, r) : "" })).join("");
@@ -623,11 +644,11 @@ function bindLazyFolds(ch) {
 }
 
 // ------------------------------------------------- phrase / ruby rendering --
-const MIN_LANGS = new Set(["Hokkien", "Teochew"]);
+const MIN_LANGS = new Set(["Hokkien", SG, "Teochew"]);
 // Word-level readings stored on each word's first character, per variety
 // (Mandarin from CC-CEDICT/pypinyin; Cantonese, Taiwanese Hokkien and Teochew
 // from Wiktionary): 銀行 ngan4 hong4, 行長 hong4 zoeng2, 快樂 kuai3 lag8.
-const WORD_KEY = { Mandarin: "x", Cantonese: "xy", Hokkien: "xh", Teochew: "xt" };
+const WORD_KEY = { Mandarin: "x", Cantonese: "xy", Hokkien: "xh", [SG]: "xg", Teochew: "xt" };
 const HIST_SYS = { "Middle Chinese (Baxter)": "mc", "Old Chinese (Zhengzhang)": "zz", "Old Chinese": "bs", "Proto-Min": "pm", "Proto-Southern-Min": "psm", "Hokkien 1604": "omin", "Hokkien 1837": "omin", "Fuzhou 1600": "omin" };
 const nfc = (t) => (t || "").normalize("NFC").toLowerCase();
 
@@ -647,7 +668,11 @@ function perChar(list, ents, colId, { literary = false, overrides = null, base =
     const rs = e?.v?.[k] || [];
     let r = e ? ((lit && rs.find((x) => x.k === "l")) || rs[0] || e.i?.[k]?.[0] || null) : null;
     let how = "";
-    if (ctx[i]) { r = rs.find((x) => nfc(x.t) === nfc(ctx[i])) || { t: ctx[i] }; how = "word"; }
+    if (ctx[i]) {
+      const t = ctx[i].replace(/^~/, "");              // ~: how Hokkien at large says the word
+      r = rs.find((x) => nfc(x.t) === nfc(t)) || (t === ctx[i] ? { t } : { t, s: "g" }); how = "word";
+      if (r.s && t === ctx[i]) r = { ...r, s: "" };    // recorded for Singapore in this very word
+    }
     const pos = `${base}${i}`;
     const o = overrides?.get(pos);
     if (o) { r = rs.find((x) => x.t === o) || { t: o }; how = "picked"; }
@@ -717,7 +742,7 @@ function rubyCell({ ch, r, han, pos, poly, known, word, alone, kun, kana }) {
     D.isHan(c) ? `<button class="wk" data-ch="${esc(c)}">${esc(c)}</button>` : esc(c)).join("")}</span><span class="en">${esc(jaRoman(r.t))}</span></span>`;
   }
   if (!han) return `<span class="ruby punct"><span class="rt">&nbsp;</span><span class="rb">${esc(ch)}</span></span>`;
-  const rt = r ? `<span class="rt${r.m ? " ml" : ""}${poly ? " poly" : ""}">${esc(r.t)}</span>`
+  const rt = r ? `<span class="rt${r.m ? " ml" : ""}${r.s ? " unsure" : ""}${poly ? " poly" : ""}">${esc(r.t)}</span>`
     : `<span class="rt none">—</span>`;
   const en = kana && r ? `<span class="en">${esc(jaRoman(r.t))}${kun ? ` · 訓 ${esc(kun)}` : ""}</span>`
     : r?.e ? `<span class="en">≈ ${esc(r.e)}</span>` : "";
@@ -770,6 +795,10 @@ function lineAudio(colId, cells, text) {
 /** Shown wherever Hokkien or Teochew is read as a phrase. */
 const MIN_NOTE = `<p class="min-note">Read syllable by syllable in citation tones. In connected speech Min tones change before another syllable (tone sandhi). The app doesn't model that, so a phrase sounds like a list of single syllables.</p>`;
 
+/** The same for Singaporean Hokkien, which has no recordings. */
+const sgNote = (cells) => `<p class="min-note">No recordings of Singaporean Hokkien are available. Tones are citation tones.${
+  cells.some((c) => c.r?.s) ? " Readings in grey italics aren't recorded for Singapore: they are general Hokkien, or worked out." : ""}</p>`;
+
 async function phraseView(text) {
   const list = D.chars(text.trim()).slice(0, 80);
   view.innerHTML = `<div class="loading"><span class="spinner"></span>Looking up ${esc(text)}…</div>`;
@@ -793,7 +822,7 @@ async function phraseView(text) {
     if (!cells.some((c) => c.r)) return "";
     const c = COL(id);
     const notes = (id === "Japanese On" ? jaNote(cells) : "") + (["Korean (Hangul)", "Vietnamese", "Japanese On"].includes(id) ? `<div class="xnotes"></div>` : "");
-    return `<div class="lang-line" data-col="${esc(id)}"><div class="head"><b>${esc(langName(id))}</b><span class="native">${esc(id === "Japanese On" ? "日本語" : c?.native || "")}</span><span class="spacer"></span>${lineAudio(id, cells, text)}</div>${rubyLine(cells)}${notes}${MIN_LANGS.has(id) && list.length > 1 ? MIN_NOTE : ""}</div>`;
+    return `<div class="lang-line" data-col="${esc(id)}"><div class="head"><b>${esc(langName(id))}</b><span class="native">${esc(id === "Japanese On" ? "日本語" : c?.native || "")}</span><span class="spacer"></span>${lineAudio(id, cells, text)}</div>${rubyLine(cells)}${notes}${id === SG ? sgNote(cells) : MIN_LANGS.has(id) && list.length > 1 ? MIN_NOTE : ""}</div>`;
   };
   // Mandarin to Teochew, a button for the other dialects, then Korean,
   // Vietnamese, Japanese, Middle Chinese and Old Chinese
@@ -1005,7 +1034,7 @@ async function renderReading(text, lang, out, { big = false, literary = false } 
     const cells = perChar(list, list.map((c) => E[c] || null), lang, { literary, overrides: ctx.overrides, base: `${si}:`, names });
     return `<div class="sentence"><div class="${big ? "big-ruby" : ""}">${rubyLine(cells, { clauses: big })}</div><div>${lineAudio(lang, cells, s)}</div></div>`;
   };
-  const note = !MIN_LANGS.has(lang) ? ""
+  const note = lang === SG ? `<div class="sentence min">${sgNote([{ r: { s: "g" } }])}</div>` : !MIN_LANGS.has(lang) ? ""
     : `<div class="sentence min">${literary
         ? MIN_NOTE.replace("</p>", " Literary (文讀) readings are used where known, as classical poems are recited.</p>")
         : MIN_NOTE}</div>`;
@@ -1218,7 +1247,7 @@ async function savedView() {
     <section class="section"><div class="section-head"><h2>About</h2></div>
     <div class="card pad note">
       <p style="margin-top:0"><b>漢字音庫</b> brings together the pronunciations of ${D.meta().chars.toLocaleString()} Chinese characters across ${langs.length} Sinitic varieties, ${Object.keys(D.cols().reduce((a, c) => (c.section === "local" ? (a[c.id] = 1, a) : a), {})).length} local dialect points, Middle and Old Chinese, and Japanese, Korean and Vietnamese.</p>
-      <p>Readings come from Unihan, Wiktionary, kaikki.org, MCPDict (漢字音典), Baxter–Sagart, ytenx and qieyun-data. Japanese word and name readings come from JMdict and JMnedict (EDRDG, CC BY-SA). Readings marked <span class="badge-ml">ML</span> are predicted by a model, not attested. Hokkien readings are Taiwanese and Teochew readings are Swatow (Shantou), from Wiktionary's place-tagged readings, with dialect surveys for characters it lacks. Teochew audio is from <a href="https://www.mogher.com" target="_blank" rel="noopener">mogher.com</a>, recorded by a Chaozhou-city speaker, so a few vowels differ from Swatow (Chaozhou -iêng / -uêng for Swatow -iang / -uang). Taiwanese Hokkien audio is ithuan.tw's <a href="https://ithuan.tw" target="_blank" rel="noopener">SuiSiann</a> voice. Both play one syllable at a time in citation tone: tone sandhi isn't applied. Mandarin syllables are recorded by Chen Wang (<a href="https://github.com/hugolpz/audio-cmn" target="_blank" rel="noopener">audio-cmn</a>, CC BY-SA). Vietnamese syllables are recorded by a Hanoi speaker on Lingua Libre (CC0), available for about one reading in five. Other voices are your device's own (<a href="https://github.com/zzz9269/hanzi-sound-library/blob/main/web/audio/CREDITS.md" target="_blank" rel="noopener">audio credits</a>).</p>
+      <p>Readings come from Unihan, Wiktionary, kaikki.org, MCPDict (漢字音典), Baxter–Sagart, ytenx and qieyun-data. Japanese word and name readings come from JMdict and JMnedict (EDRDG, CC BY-SA). Readings marked <span class="badge-ml">ML</span> are predicted by a model, not attested. Hokkien readings are Taiwanese and Teochew readings are Swatow (Shantou), from Wiktionary's place-tagged readings, with dialect surveys for characters it lacks. Singaporean Hokkien is recorded for about 1,800 characters and 2,600 words (Wiktionary, and Wikipedia for a few words). Its other readings are labelled “general” (the reading Hokkien has at large) or “worked out” (from the places that agree with Singapore most often), and it has no audio. Teochew audio is from <a href="https://www.mogher.com" target="_blank" rel="noopener">mogher.com</a>, recorded by a Chaozhou-city speaker, so a few vowels differ from Swatow (Chaozhou -iêng / -uêng for Swatow -iang / -uang). Taiwanese Hokkien audio is ithuan.tw's <a href="https://ithuan.tw" target="_blank" rel="noopener">SuiSiann</a> voice. Both play one syllable at a time in citation tone: tone sandhi isn't applied. Mandarin syllables are recorded by Chen Wang (<a href="https://github.com/hugolpz/audio-cmn" target="_blank" rel="noopener">audio-cmn</a>, CC BY-SA). Vietnamese syllables are recorded by a Hanoi speaker on Lingua Libre (CC0), available for about one reading in five. Other voices are your device's own (<a href="https://github.com/zzz9269/hanzi-sound-library/blob/main/web/audio/CREDITS.md" target="_blank" rel="noopener">audio credits</a>).</p>
       <p style="margin-bottom:0">Data built ${esc(D.meta().built)} · <a href="https://github.com/zzz9269/hanzi-sound-library" target="_blank" rel="noopener">Source code and data credits</a></p>
     </div></section>
   </div>`;
@@ -1524,7 +1553,7 @@ async function tonesView() {
 // Vietnamese. Data: hanzihub/dictionary.py → hanzihub/dict_web.py → web/js/dict.js.
 const DICT_FILTERS = [["all", "All"], ["zh", "中文"], ["ja", "日本語"], ["ko", "한국어"], ["vi", "Việt"]];
 const ZH_READ = [["m", "Mandarin", "普通話", "zh-CN"], ["y", "Cantonese", "粵語", "zh-HK"],
-  ["h", "Taiwanese Hokkien", "臺語", ""], ["hg", "Hokkien", "閩南語", ""], ["t", "Teochew", "潮州話", ""],
+  ["h", "Taiwanese Hokkien", "臺語", ""], ["hg", "Hokkien", "閩南語", ""], ["sg", "Singaporean Hokkien", "福建話", ""], ["t", "Teochew", "潮州話", ""],
   ["k", "Hakka (Sixian)", "客家話", ""], ["w", "Wu (Shanghai)", "吳語", ""]];
 const TTS_LANG = { zh: "zh-CN", ja: "ja-JP", ko: "ko-KR", vi: "vi-VN" };
 const savedWords = () => D.store.get("savedWords", []);

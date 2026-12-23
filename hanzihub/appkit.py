@@ -1156,6 +1156,9 @@ _TONE_CONTOUR = {
     # Hokkien POJ — Amoy/Taiwanese (Taipei) reference
     "poj":     {"1": "55", "2": "51", "3": "21", "4": "32",
                 "5": "24", "7": "33", "8": "44"},
+    # Hokkien POJ — Singapore, per Wiktionary's Module:nan-pron
+    "poj-sg":  {"1": "44", "2": "42", "3": "21", "4": "32",
+                "5": "24", "7": "22", "8": "43"},
     # Hakka Pha̍k-fa-sṳ — Sixian (Taiwan)
     "pfs":     {"1": "24", "2": "11", "3": "31", "4": "55",
                 "5": "33", "6": "2", "7": "5"},
@@ -2499,7 +2502,8 @@ _POJ_VOWEL = {
     "oe": "weh", "u": "oo", "ui": "wee",
 }
 _POJ_CLOSED = {         # before -m -n -ng -p -t -k
-    "a": "ah", "ia": "yah", "i": "ee", "o": "aw", "io": "yaw", "oa": "wah", "u": "oo",
+    "a": "ah", "e": "eh", "ia": "yah", "i": "ee", "o": "aw", "io": "yaw", "oa": "wah",
+    "u": "oo", "ir": "ih", "er": "uh",
 }
 _POJ_SPECIAL = {"eng": "ing", "ek": "ik", "ian": "yen", "iat": "yet"}
 _TEO_VOWEL = {
@@ -2509,6 +2513,7 @@ _TEO_VOWEL = {
     "u": "oo", "ua": "wah", "uai": "wigh", "uê": "weh", "ue": "weh", "uêi": "way", "ui": "wee",
 }
 _TEO_SPECIAL = {"eng": "uhng", "eg": "uhg", "ek": "uhk"}
+_SG_SPECIAL = {"ian": "yen", "iat": "yet"}      # Singapore says eng /eŋ/, not /iəŋ/
 _MIN_INITIAL = {
     "poj": {"chh": "ts", "ch": "ts", "j": "dz", "ph": "p", "th": "t", "kh": "k",
             **{c: c for c in ("p", "b", "m", "t", "n", "l", "k", "g", "ng", "h", "s")}},
@@ -2518,11 +2523,13 @@ _MIN_INITIAL = {
 }
 
 
-def _min_english(s: str, scheme: str) -> str:
+def _min_english(s: str, scheme: str, singapore: bool = False) -> str:
     """Respell one toneless POJ / Peng'im syllable (nasal vowel written ⁿ), or
     "" if it doesn't parse."""
     poj = scheme == "poj"
     vowels, special = (_POJ_VOWEL, _POJ_SPECIAL) if poj else (_TEO_VOWEL, _TEO_SPECIAL)
+    if singapore:
+        special = _SG_SPECIAL
     m = re.fullmatch(r"([^aeiouêmⁿ]*?|m)(ng|m)(h?)", s)       # 黃 n̂g, 兩 nn̄g, 不 m̄
     if m and (m[1] == "" or m[1] in _MIN_INITIAL[scheme]):
         return _MIN_INITIAL[scheme].get(m[1], "") + m[2] + m[3]
@@ -2561,6 +2568,9 @@ def romanization_to_english(reading: str, scheme: str | None = None) -> str:
     s = (reading or "").strip()
     if not s:
         return ""
+    contours, singapore = _TONE_CONTOUR.get(scheme, {}), scheme == "poj-sg"
+    if singapore:
+        scheme = "poj"                      # same spelling, Singapore's sounds
     if scheme == "jyutping" and " " in s:
         return " ".join(romanization_to_english(w, scheme) for w in s.split())
     tone = ""
@@ -2591,7 +2601,7 @@ def romanization_to_english(reading: str, scheme: str | None = None) -> str:
         keep = "\u0358" if scheme == "poj" else "\u0302"
         full = "".join(c for c in full if c == keep or not unicodedata.combining(c))
         full = unicodedata.normalize("NFC", full).replace("·", "\u0358")
-        parts = [_min_english(_NASAL_N[scheme].sub("ⁿ", w), scheme) for w in re.split(r"[\s-]+", full) if w]
+        parts = [_min_english(_NASAL_N[scheme].sub("ⁿ", w), scheme, singapore) for w in re.split(r"[\s-]+", full) if w]
         if parts and all(parts):
             out, L = [" ".join(parts)], 0
     if wugniu and all(ipa := [wugniu_to_ipa(w) for w in s.split()]) and ipa:
@@ -2610,7 +2620,7 @@ def romanization_to_english(reading: str, scheme: str | None = None) -> str:
     # tone class → citation Chao contour, rendered as Chao tone LETTERS (the
     # unified tone display); an unknown scheme keeps the raw class digit as a
     # superscript — a class number must never masquerade as a pitch trace.
-    mapped = _TONE_CONTOUR.get(scheme, {}).get(tone)
+    mapped = contours.get(tone)
     if mapped is not None:
         tail = contour_to_chao(mapped) or "".join(_SUP.get(d, "") for d in mapped)
     else:

@@ -37,7 +37,7 @@ import pandas as pd
 
 from . import appkit as ak
 from . import correspond, ja_names
-from . import old_min, paths, reconstruct, southern_min
+from . import old_min, paths, reconstruct, singapore, southern_min
 from .sources import mcpdict, unihan_readings, wiktionary_zhpron
 from .tone_class import tone_class
 
@@ -56,6 +56,7 @@ COLUMN_INFO = {
     "Mandarin": ("Mandarin", "普通話", "Pinyin", "tts:zh-CN"),
     "Cantonese": ("Cantonese", "粵語", "Jyutping", "tts:zh-HK"),
     "Hokkien": ("Taiwanese Hokkien", "臺語", "Pe̍h-ōe-jī", "ithuan"),
+    singapore.COLUMN: ("Singaporean Hokkien", "福建話", "Pe̍h-ōe-jī", ""),
     "Teochew": ("Teochew (Swatow)", "潮州話 · 汕頭", "Peng'im", "mogher"),
     "Eastern Min (Fuzhou)": ("Fuzhou", "福州話", "Foochow Romanized", ""),
     "Northern Min (Jian'ou)": ("Jian'ou", "建甌話", "Kienning Colloquial", ""),
@@ -652,6 +653,22 @@ CHANGED_TONE = re.compile(r"[a-z]+\d-\d")   # Jyutping 變音: jip6-2
 
 PROTO_SM = southern_min.forms()     # build() adds the worked-out ones
 MIN_HISTORY = [southern_min.COLUMN, *old_min.COLUMNS]
+SINGAPORE = singapore.load()
+
+
+def singapore_readings(ch: str) -> list[dict]:
+    """The Singaporean Hokkien row: ``s`` marks a reading not recorded for
+    Singapore ("g" general Hokkien, "f" worked out), ``w`` is the word a
+    reading is recorded in."""
+    out = []
+    for t, kind, word, k in SINGAPORE["chars"].get(ch, []):
+        r = _reading(t, ak.romanization_to_english(t, "poj-sg"), k=k, c=tone_class("Hokkien", t, "poj"))
+        if kind:
+            r["s"] = kind
+        if word:
+            r["w"] = word
+        out.append(r)
+    return out
 
 
 def build_entry(ch, bucket, zh, meta, rank, data, colidx, proto_min, uh=None):
@@ -736,6 +753,8 @@ def build_entry(ch, bucket, zh, meta, rank, data, colidx, proto_min, uh=None):
             ipa[colidx[col]] = ipas
         # (no tone-sandhi hints: the app reads Min syllable by syllable in
         # citation tones; positional sandhi was not reliable enough to show)
+    if singapore.COLUMN in colidx and (sg := singapore_readings(ch)):
+        v[colidx[singapore.COLUMN]] = sg
     mca = (MC_SLOTS or {}).get(ch)
     for col in HIST + SINO + ["Definition"]:
         if col == "Definition" or not (bucket.get(col) or (mca and col in MC_COLS)):
@@ -976,12 +995,13 @@ def kanji_alone_ja(entries: dict) -> dict[str, dict[str, str]]:
     return {c: m.get(c) or next(iter(m.values())) for c, m in by.items()}
 
 
-def word_readings_yue_nan(entries: dict, colidx: dict) -> dict[str, dict]:
+def word_readings_yue_nan(entries: dict, colidx: dict, nan: dict | None = None) -> dict[str, dict]:
     """Context readings for Cantonese and Taiwanese Hokkien, like
     ``word_pinyin``: ``{"xy": {first: {word: "hong4 zoeng2"}}, "xh": {...}}``,
     kept only where a word's reading differs from its characters' first
     readings (行長 hong4 zoeng2, not haang4 zoeng2). Simplified spellings of
-    each word are added too, so simplified text is read the same way."""
+    each word are added too, so simplified text is read the same way.
+    ``nan``, if given, collects every word's Hokkien forms, Taiwan's first."""
     if not ZH_WORDS.exists():
         return {"xy": {}, "xh": {}}
     words = json.loads(ZH_WORDS.read_text("utf-8"))
@@ -1046,6 +1066,8 @@ def word_readings_yue_nan(entries: dict, colidx: dict) -> dict[str, dict]:
                 best, score = sy, sc
         if best:
             store("xh", w, best, hi)
+            if nan is not None:
+                nan[w] = [best] + [sy for f, _ in forms if (sy := syl_nan(f)) and len(sy) == len(w) and sy != best]
     return out
 
 
@@ -1116,6 +1138,51 @@ def word_readings_teochew(entries: dict, colidx: dict) -> dict[str, dict]:
                         out[sp[0]][sp] = " ".join(disp)
                 break
     return {"xt": out}
+
+
+def word_readings_singapore(entries: dict, colidx: dict, nan: dict | None = None) -> dict[str, dict]:
+    """Words recorded for Singapore, like ``xh`` for Taiwanese Hokkien:
+    ``{"xg": {first: {word: "hak8 seng1"}}}``. Every one is kept, even where
+    it matches the characters' first readings, since the word is recorded and
+    those may not be.
+
+    Other words take one of the forms Hokkien has for them (``nan``, Taiwan's
+    first): the one closest to how Singapore reads the characters (火山
+    hóe-soaⁿ, where Taiwan's first is hé-soaⁿ). With Singapore's own words
+    hidden a quarter at a time, that found 90.5% of them (Taiwan's form
+    85.5%). These are marked "~" (東方 "~tang ~hong") and kept only where they
+    differ from the characters' first readings."""
+    gi = colidx[singapore.COLUMN]
+
+    def own(c):
+        v = (entries.get(c) or entries.get(ak.s2t_text(c)) or {}).get("v", {})
+        return [r["t"] for r in (v.get(gi) or v.get(str(gi)) or [])]
+
+    def fits(c, x):
+        rows = SINGAPORE["chars"].get(c) or []
+        return next(((.6 if r[1] else 1) - .1 * i for i, r in enumerate(rows) if r[0] == x), 0)
+
+    out = defaultdict(dict)
+    for w, forms in (nan or {}).items():
+        sy = max(forms, key=lambda f: sum(map(fits, w, f)))
+        if w in SINGAPORE["words"] or [own(c)[:1] for c in w] == [[s] for s in sy]:
+            continue
+        for spelled in {w, ak.t2s_text(w)}:
+            if len(spelled) == len(w):
+                out[spelled[0]][spelled] = " ".join("~" + s for s in sy)
+    for w, forms in SINGAPORE["words"].items():
+        if not 2 <= len(w) <= 8 or not all(_HAN_CHAR.fullmatch(c) for c in w):
+            continue
+        paired = [[s for _, s in p] for f in forms if (p := singapore._syllables(w, f))]
+        if not paired:
+            continue
+        owns = [own(c) for c in w]
+        # of several ways to say it, the one closest to the characters' first readings
+        best = max(paired, key=lambda sy: sum(o[:1] == [x] for x, o in zip(sy, owns)))
+        for spelled in {w, ak.t2s_text(w)}:
+            if len(spelled) == len(w):
+                out[spelled[0]][spelled] = " ".join(best)
+    return {"xg": out}
 
 
 # definitions that only point at another character ("(same as 嘛)")
@@ -1196,7 +1263,7 @@ def build(out: Path = OUT, verbose=True):
     dial_cols = sorted([c for c in cols if c.startswith("dial:")],
                        key=lambda c: (c.split(":")[1].split("-")[0], c))
     # these come last, so the other columns keep their numbers
-    all_cols = SINITIC + HIST + SINO + dial_cols + MIN_HISTORY
+    all_cols = SINITIC + HIST + SINO + dial_cols + MIN_HISTORY + [singapore.COLUMN]
     colidx = {c: i for i, c in enumerate(all_cols)}
     columns = []
     for c in all_cols:
@@ -1206,7 +1273,7 @@ def build(out: Path = OUT, verbose=True):
                             "section": "local"})
             continue
         label, native, scheme, audio = COLUMN_INFO.get(c, (c, "", "", ""))
-        sec = "sinitic" if c in SINITIC else "hist" if c in HIST + MIN_HISTORY else "sino"
+        sec = "sinitic" if c in SINITIC or c == singapore.COLUMN else "hist" if c in HIST + MIN_HISTORY else "sino"
         columns.append({"id": c, "label": label, "native": native, "scheme": scheme,
                         "audio": audio, "section": sec})
 
@@ -1240,12 +1307,15 @@ def build(out: Path = OUT, verbose=True):
             s = rank_of(ch) + (0 if pos == 0 else 20000 + pos) + xref
             if s < en_idx[w].get(ch, 10**9):
                 en_idx[w][ch] = s
-        for ci, reads in entry.get("v", {}).items():
+        # Singapore last: a match another column already has stays that one's
+        for ci, reads in sorted(entry.get("v", {}).items(), key=lambda x: x[0] == colidx[singapore.COLUMN]):
             col = all_cols[ci]
             if col in ("Middle Chinese (position)", "Fanqie", "Old Chinese",
                        *MIN_HISTORY, "Japanese", "Korean (Hangul)", "Okinawan"):
                 continue
             for r in reads:
+                if r.get("s"):          # not recorded for Singapore: not searched by sound
+                    continue
                 for tok in re.split(r"[\s|/,;·()\[\]]+", r["t"]):
                     f = _fold(tok.strip("*"))
                     f = re.sub(r"[˥˦˧˨˩]+$", "", f)
@@ -1277,13 +1347,16 @@ def build(out: Path = OUT, verbose=True):
         _dump(out / "recon.json", correspond.reconstructions(gy))
     if verbose and jt:
         print(f"[web] {len(jt):,} kanji with Wiktionary reading types (jt)")
-    yn = {**word_readings_yue_nan(all_entries, colidx), **word_readings_teochew(all_entries, colidx)}
+    nan = {}
+    yn = {**word_readings_yue_nan(all_entries, colidx, nan), **word_readings_teochew(all_entries, colidx)}
+    yn.update(word_readings_singapore(all_entries, colidx, nan))
     for mk, by_first in yn.items():
         for first, words in by_first.items():
             key = f"{ord(first) >> 8:x}"
             shards[key].setdefault(first, {})[mk] = dict(sorted(words.items()))
         if verbose:
-            name = {"xy": "Cantonese", "xh": "Taiwanese Hokkien", "xt": "Teochew (Swatow)"}[mk]
+            name = {"xy": "Cantonese", "xh": "Taiwanese Hokkien", "xt": "Teochew (Swatow)",
+                    "xg": "Singaporean Hokkien"}[mk]
             print(f"[web] {sum(len(w) for w in by_first.values()):,} word readings ({mk}: {name}, in context)")
     xj, jf = word_readings_ja(all_entries)
     for first, words in xj.items():

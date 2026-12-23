@@ -42,6 +42,8 @@ const NODES = [
     about: "Southern Min. Besides the vernacular (白讀) layer inherited from Proto-Min, it has a literary (文讀) layer borrowed from the Tang–Song standard language for reading texts aloud: the dashed line from Late Middle Chinese." },
   { id: "hok", name: "Taiwanese Hokkien", han: "臺語", x: 4, parent: "smin", cols: ["Hokkien"], fam: "min",
     about: "Taiwanese Hokkien, a Quanzhou–Zhangzhou blend. Readings are read in citation tone; Hokkien changes tones before another syllable (sandhi)." },
+  { id: "sgh", name: "Singaporean Hokkien", han: "福建話", x: 4, parent: "smin", cols: ["Hokkien (Singapore)"], fam: "min",
+    about: "Singaporean Hokkien grew out of the speech of settlers from Tong'an, Anxi, Nan'an and other towns around Xiamen, Quanzhou and Zhangzhou, with words taken from Teochew, Malay and English. A reading marked “general” or “worked out” isn't recorded for Singapore itself." },
   { id: "teo", name: "Teochew (Swatow)", han: "潮州話", x: 4, parent: "smin", cols: ["Teochew"], fam: "min",
     about: "Teochew of Swatow (Shantou), the Chaoshan branch of Southern Min." },
   { id: "hai", name: "Hainanese", han: "海南話", x: 4, parent: "smin", cols: ["Hainanese (Haikou)"], fam: "min",
@@ -113,7 +115,7 @@ const PERIODS = [
     text: "The Qieyun (601) records Early Middle Chinese; by the late Tang the standard has changed enough to be called Late Middle Chinese. Korean, Vietnamese and Japanese (kan-on) borrow from the Tang standard." },
   { id: "song", name: "Song – Ming", when: "960 – 1644", nodes: ["north", "toon", "hg", "smin", "easmin"],
     text: "The northern dialects lose the entering tone and Early Mandarin takes shape. Zen monks and merchants bring tō-on to Japan. The literary readings of Min settle in." },
-  { id: "now", name: "Today", when: "", nodes: ["hok", "teo", "hai", "emin", "nmin", "man", "jin", "wu", "hui", "xia", "gan", "hak", "yue", "sk", "sv", "toon", "kanyo", "sj", "kanon", "goon"],
+  { id: "now", name: "Today", when: "", nodes: ["hok", "sgh", "teo", "hai", "emin", "nmin", "man", "jin", "wu", "hui", "xia", "gan", "hak", "yue", "sk", "sv", "toon", "kanyo", "sj", "kanon", "goon"],
     text: "The readings in use now, in Chinese and in the languages that borrowed them." },
 ];
 
@@ -312,7 +314,8 @@ function readings(e, node) {
     rs = rs.slice(0, 2);
     // the 1837 readings only where Manila has none
     if (c === "Hokkien 1837" && out.some((g) => g.tag === node.tags[1])) rs = [];
-    if (rs.length) out.push({ tag: c === "Proto-Southern-Min" && e.n?.[k]?.[0]?.k === "fit" ? "Proto, worked out" : node.tags?.[i] || "", rs });
+    if (rs.length) out.push({ tag: c === "Proto-Southern-Min" && e.n?.[k]?.[0]?.k === "fit" ? "Proto, worked out"
+      : { g: "general", f: "worked out" }[rs[0].s] || node.tags?.[i] || "", rs });
   });
   // 행 (haeng): romanized from the Hangul itself. Unihan's romanized list is
   // in a different order (行 lists hayng before hang), so it can't be paired.
@@ -374,7 +377,7 @@ export function treeHTML(e, ch, all) {
       .map((x) => curve(BY_ID[x.from], BY_ID[x.to], "t-edge layer", x.label)).join("");
 
   const card = (n) => {
-    const rd = R[n.id].map((g) => `<span class="t-rd">${g.tag && (R[n.id].length > 1 || n.kind === "group") ? `<i>${esc(g.tag)}</i>` : ""}${
+    const rd = R[n.id].map((g) => `<span class="t-rd">${g.tag && (R[n.id].length > 1 || n.kind === "group" || n.id === "sgh") ? `<i>${esc(g.tag)}</i>` : ""}${
       g.rs.map((r) => esc(r.t) + (STRAT[r.k] ? `<sup class="t-k ${r.k}" title="${STRAT[r.k][1]}">${STRAT[r.k][0]}</sup>` : "")
         + (r.m ? '<b class="badge-ml" title="Machine-predicted, not attested in a source">ML</b>' : "")).join(" · ")}</span>${
       g.rs.some((r) => r.old) ? `<span class="t-old" title="Spelling before 1946, closer to the older sound">earlier ${esc(g.rs.filter((r) => r.old).map((r) => r.old).join(" · "))}</span>` : ""}`).join("");
@@ -547,7 +550,7 @@ export function bindTree(root, e) {
     const L = refList(), notes = layer ? [] : laws[n.id] || [];
     const aboutRefs = L.mark(layer ? [] : n.refs);           // numbered from the top
     const li = notes.map((x) => `<li>${esc(x.t)}${L.mark(x.refs)}${x.debated ? `<div class="t-debated"><b>Debated.</b> ${esc(x.debated)}</div>` : x.refs.length ? "" : ' <span class="t-std" title="The standard account. No page was checked for it.">standard account</span>'}</li>`).join("");
-    const status = n.kind === "stage" ? "Reconstructed" : n.kind === "group" ? (readings(e, n).map((g) => /^Proto/.test(g.tag) ? "reconstructed ancestor" : "recorded readings").join(" and ").replace(/^./, (x) => x.toUpperCase()) || "A grouping, no recorded reading") : "Recorded";
+    const status = n.kind === "stage" ? "Reconstructed" : n.kind === "group" ? (readings(e, n).map((g) => /^Proto/.test(g.tag) ? "reconstructed ancestor" : "recorded readings").join(" and ").replace(/^./, (x) => x.toUpperCase()) || "A grouping, no recorded reading") : n.id === "sgh" && readings(e, n)[0]?.tag ? "Not recorded for Singapore" : "Recorded";
     const [kc, kt] = kindOf(n, layer);
     // several Middle Chinese readings: name the one this reading goes back to
     const many = poses.length > 1;

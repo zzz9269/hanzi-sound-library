@@ -63,9 +63,10 @@ export async function rawEntry(ch) {
   return shard[ch] || null;
 }
 
-// x / xy / xh / xt / xj = word readings (Mandarin, Cantonese, Hokkien, Teochew, Japanese);
+// x / xy / xh / xg / xt / xj = word readings (Mandarin, Cantonese, Taiwanese Hokkien,
+// Singaporean Hokkien, Teochew, Japanese);
 // xv = Japanese verb and adjective stems (ja.js)
-const MAPS = ["v", "i", "n", "w", "l", "x", "xy", "xh", "xt", "xj", "xv"];
+const MAPS = ["v", "i", "n", "w", "l", "x", "xy", "xh", "xg", "xt", "xj", "xv"];
 /** Entry for a character with empty columns back-filled from its traditional
  *  form (the dataset is keyed by traditional characters). `from` = the
  *  traditional char used, when any back-fill happened. */

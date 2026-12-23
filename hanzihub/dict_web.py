@@ -258,6 +258,13 @@ def export(out: Path, verbose: bool = True) -> dict:
             entries = [x for e in entries for x in split_homographs(e, lang)]
         if lang == "vi":
             link_parts(entries, lang)
+        if lang == "zh":                # words recorded for Singaporean Hokkien
+            from . import singapore
+            sg = singapore.load()
+            sg = {**{c: [r[0] for r in rs if not r[1] and not r[2]] for c, rs in sg["chars"].items()}, **sg["words"]}
+            for e in entries:
+                if sg.get(e["h"]):
+                    e["r"] = {**(e.get("r") or {}), "sg": sg[e["h"]][:4]}
         # every file of the language carries this build's stamp (an array's
         # last item, an index's "" key; dict.json has it as langs[lang].t), so
         # the app can tell a file from another build: ids are positions, and
