@@ -73,15 +73,19 @@ export class Limit extends Error {}
 // doesn't translate at all.
 const FRESH = { onlyprivate: 1, mt: 1 };
 const cache = new Map();
-async function ask(q, pair) {
+/** One piece from MyMemory. Asked for once, also when two languages on the page
+ *  want it at the same moment (Cantonese goes by way of the Mandarin). */
+function ask(q, pair) {
   const key = `${pair}|${q}`;
-  if (cache.has(key)) return cache.get(key);
+  if (!cache.has(key)) cache.set(key, fetchOne(q, pair).catch((err) => { cache.delete(key); throw err; }));
+  return cache.get(key);
+}
+async function fetchOne(q, pair) {
   const r = await fetch(`${API}?${new URLSearchParams({ q, langpair: pair, ...FRESH })}`, { referrerPolicy: "no-referrer", credentials: "omit" });
   const j = await r.json().catch(() => ({}));
   if (r.status === 429 || +j.responseStatus === 429 || j.quotaFinished) throw new Limit();
   const t = r.ok && +j.responseStatus === 200 ? pick(j) : "";
   if (!t) throw new Error(`no translation (${j.responseStatus || r.status})`);
-  cache.set(key, t);
   return t;
 }
 
@@ -134,11 +138,27 @@ const said = new Map();
 /** How a Taiwanese translation is said, in Tâi-lô. */
 export const tailoOf = (text) => said.get(text) || "";
 
+// Mandarin turns of phrase that come through into Cantonese unchanged: what the
+// Mandarin has, what the Cantonese then says, and what is said in Hong Kong.
+const LOCAL = [
+  [/[開开]玩笑/, /開玩笑/g, "講笑"],
+  [/[鴿鸽]子/, /放((?:我|你|佢|人)哋?)鴿子/g, "放$1飛機"],
+  [/受不了/, /受唔(?:到|了)/g, "頂唔順"],
+  [/[擠挤]/, /好擠/g, "好迫"],
+];
+export const localYue = (yue, zh) => LOCAL.reduce((t, [has, re, by]) => has.test(zh) ? t.replace(re, by) : t, yue);
+
+/** Languages that go by way of Mandarin. Cantonese does, both ways: straight
+ *  from English 7 of 26 everyday sentences were wrong ("He stood me up" made
+ *  him help me to my feet), by way of Mandarin none (2026-12-27). */
+const byMandarin = (from, to) => from !== "zh" && to !== "zh" && (from === "yue" || to === "yue"
+  || (from === "nan" || to === "nan") && !RELAY.langs.includes(from === "nan" ? to : from));
+
 /** ``text`` in another language, line by line. */
 export async function translate(text, from, to, { simplified = false } = {}) {
   if (from === to) return text;
+  if (byMandarin(from, to)) return translate(await translate(text, from, "zh"), "zh", to);
   const relay = from === "nan" || to === "nan";
-  if (relay && !RELAY.langs.includes(from === "nan" ? to : from)) return translate(await translate(text, from, "zh"), "zh", to);
   const src = from === "zh" && simplified ? "zh-CN" : relay ? from : lang(from).code, pair = `${src}|${lang(to).code}`;
   const tailo = [];
   const one = relay ? async (c) => { const j = await askRelay(c, src.toLowerCase(), to); tailo.push(j.tailo || ""); return j.text; } : (c) => ask(c, pair);
@@ -151,5 +171,5 @@ export async function translate(text, from, to, { simplified = false } = {}) {
   }
   const out = lines.join("\n");
   if (to === "nan") said.set(out, tailo.join(" . "));
-  return out;
+  return to === "yue" ? localYue(out, text) : out;
 }

@@ -288,6 +288,36 @@ console.log(JSON.stringify({ a, first, second, again: again[0], body: loh[1][3],
 
 
 @needs_node
+def test_cantonese_goes_by_way_of_mandarin():
+    got = node("""
+import { pathToFileURL } from "node:url";
+const T = await import(pathToFileURL("web/js/translate.js"));
+const sent = [], SAY = { "en|zh-TW": "他放我鴿子。", "zh-TW|yue": "佢放我鴿子。", "yue|zh-TW": "我沒空。", "zh-TW|en": "I'm busy.", "zh-TW|ko": "KO" };
+let down = false;
+globalThis.fetch = async (u) => {
+  const p = new URL(u).searchParams, pair = p.get("langpair"); sent.push(pair);
+  if (down) return Response.json({ responseStatus: 500, matches: [] });
+  return Response.json({ responseStatus: 200, matches: [{ "created-by": "MT!", translation: SAY[pair] || pair }] });
+};
+const run = async (f) => { sent.length = 0; const r = await f(); return [r, [...sent].sort()]; };
+const out = {
+  into: await run(() => Promise.all([T.translate("He stood me up.", "en", "zh"), T.translate("He stood me up.", "en", "yue"), T.translate("He stood me up.", "en", "ja")])),
+  from: await run(() => Promise.all(["en", "ko"].map((l) => T.translate("我唔得閒。", "yue", l)))),
+  straight: await run(() => T.translate("我很忙。", "zh", "yue")),
+};
+down = true; out.lost = await T.translate("x y", "en", "ko").catch(() => "none"); down = false; out.back = await T.translate("x y", "en", "ko");
+out.local = [["我只係開玩笑嘅", "我只是開玩笑的"], ["呢度真係好擠", "这里真的好挤"], ["我受唔到呢種天氣", "我受不了這種天氣"], ["佢受唔到保護", "他得不到保護"], ["佢養鴿子", "他養鴿子"]].map(([y, z]) => T.localYue(y, z));
+console.log(JSON.stringify(out));""")
+    said, sent = got["into"]
+    assert said[:2] == ["他放我鴿子。", "佢放我飛機。"]            # and said as in Hong Kong
+    assert sent == ["en|ja", "en|zh-TW", "zh-TW|yue"]        # the Mandarin is asked for once
+    assert got["from"] == [["I'm busy.", "KO"], ["yue|zh-TW", "zh-TW|en", "zh-TW|ko"]]
+    assert got["straight"][1] == ["zh-TW|yue"]
+    assert got["lost"] == "none" and got["back"] == "en|ko"  # a failure isn't remembered
+    assert got["local"] == ["我只係講笑嘅", "呢度真係好迫", "我頂唔順呢種天氣", "佢受唔到保護", "佢養鴿子"]
+
+
+@needs_node
 def test_taiwanese_answers_in_the_language_asked_for():
     """The translator mixes up languages when it is asked for two things at once."""
     got = node("""
