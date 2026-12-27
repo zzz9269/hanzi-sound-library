@@ -102,15 +102,27 @@ def save_levels(src) -> int:
     return len(out)
 
 
+# Words KRDict lists without an origin that mixed script does write in hanja
+# (Wiktionary has it for the same meaning). Its others are only etymologies,
+# never written so (응 應 "yes", 황소 黃소 "bull"), and stay in hangul.
+_KO_ALSO = {"차": "茶", "동전": "銅錢", "홍수": "洪水", "무책임": "無責任", "팔각형": "八角形",
+            "입대하다": "入隊하다", "장터": "場터", "누이동생": "누이同生", "담요": "毯요"}
+
+
 def _senses(e: dict, lv: dict) -> list[tuple[str, str, str, int]]:
     """``[(form or "", "n" or "v", means, level)]``, one per origin. KRDict
     decides where it has the word (Wiktionary's rarer homographs would only add
     doubt), and Wiktionary adds its glosses for the same origins."""
     kr = [d for d in e["d"] if d["src"] == "KRDict"]
     out: OrderedDict[tuple[str, str], list] = OrderedDict()
+    also = _KO_ALSO.get(e["h"]) if kr and any(not _form(d, e["h"]) for d in kr) else None
     for d in kr or e["d"]:
         verb = e["h"].endswith("다") and (d.get("p") or "") in ("verb", "adjective", "adj", "auxiliary verb", "auxiliary adjective")
-        out.setdefault((_form(d, e["h"]), "v" if verb else "n"), []).append(d)
+        form = _form(d, e["h"])
+        if also and not form:
+            form = also
+            lv = {**lv, ("v" if verb else "n") + also: lv.get("v" if verb else "n", 9)}
+        out.setdefault((form, "v" if verb else "n"), []).append(d)
     for d in e["d"] if kr else ():
         if d["src"] != "KRDict":
             k = (_form(d, e["h"]), "v" if e["h"].endswith("다") and d.get("p") in ("verb", "adj") else "n")
