@@ -1,0 +1,24 @@
+# Relay for Taiwanese Hokkien
+
+The Translate page can offer Taiwanese Hokkien, but no translator that has it can
+be called from a web page. `worker.js` is a small server that stands in between.
+It runs on Cloudflare Workers, whose free plan allows 100,000 requests a day, and
+stores nothing.
+
+**It is switched off.** The page doesn't offer Taiwanese until `RELAY.url` in
+`web/js/translate.js` has an address.
+
+| `ENGINE` | Languages | Cost | Needs |
+|---|---|---|---|
+| `lohankha` | Taiwanese both ways with Mandarin, English, Japanese, Korean | free | **written permission from Lohankha** (their [terms](https://translate.lohankha.tw/en/tos/), §4) |
+| `eztranslate` | Mandarin into Taiwanese only | 1 credit per translation of up to 500 characters ([prices](https://eztranslate.com.tw/pricing)) | an account and an API key |
+
+## Switching it on
+
+1. In the [Cloudflare dashboard](https://dash.cloudflare.com/), go to **Workers & Pages** → **Create application** and make a new Worker.
+2. Replace its code with `worker.js` and deploy it.
+3. **Settings** → **Variables and Secrets** → **Add**: `ENGINE`, with a value from the table. For EzTranslate also add `EZ_KEY`, type **Secret**. Never put the key in a file here: this repository is public.
+4. Copy the Worker's `workers.dev` address into `RELAY.url`. For EzTranslate also set `by`, `site`, and `langs: ["zh"]`, so that other languages go by way of Mandarin; it can't translate *from* Taiwanese.
+
+The relay answers only pages in `ORIGINS` (this app), takes at most 500 characters
+at a time and 20 requests a minute from one visitor. Tests: `tests/test_translate.py`.

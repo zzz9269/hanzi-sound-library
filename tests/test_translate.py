@@ -169,3 +169,121 @@ def test_offline_files_exist():
     # every script the app loads is kept for offline use
     for f in (ROOT / "web" / "js").glob("*.js"):
         assert f"js/{f.name}" in shell, f.name
+
+
+# ---------------------------------------------------------- Taiwanese Hokkien --
+@needs_node
+def test_tailo_to_poj():
+    got = node("""
+import { pathToFileURL } from "node:url";
+const T = await import(pathToFileURL("web/js/taigi.js"));
+console.log(JSON.stringify(process.argv.slice(2).map(T.poj)));""", "tshiûnn", "kuāi", "hōo", "tsuī", "tshuānn", "bua̍h", "tsn̄g", "m̄",
+               "sik", "tiám-tsing".split("-")[1], "--ah", "hiahnn", "kuân", "Lí", "ū", "tsio̍h", "ia̍h")
+    assert got == ["chhiûⁿ", "koāi", "hō͘", "chūi", "chhōaⁿ", "boa̍h", "chn̄g", "m̄", "sek", "cheng", "--ah", "hiahⁿ", "koân", "lí", "ū", "chio̍h", "ia̍h"]
+
+
+@needs_node
+def test_tailo_to_poj_undoes_the_builds_own():
+    """web/js/taigi.js and build_web.poj_to_tailo are each other's reverse."""
+    from hanzihub.build_web import poj_to_tailo
+    pojs = ["kòaⁿ", "chhùi", "góa", "ōe", "kiâⁿ", "tōa", "hn̂g", "iáⁿ", "bô", "koh", "siuⁿ", "tó", "ūi", "kám", "chia̍h", "o͘", "bo̍k", "eng", "sìn", "khòa"]
+    code = """
+import { pathToFileURL } from "node:url";
+const T = await import(pathToFileURL("web/js/taigi.js"));
+console.log(JSON.stringify(process.argv.slice(2).map(T.poj)));"""
+    import unicodedata
+    assert node(code, *[poj_to_tailo(p) for p in pojs]) == [unicodedata.normalize("NFC", p) for p in pojs]
+
+
+@needs_node
+def test_taiwanese_readings_and_detection():
+    got = node("""
+import { pathToFileURL } from "node:url";
+const T = await import(pathToFileURL("web/js/taigi.js"));
+const say = (h, r) => T.readings(h, r).map((x) => x && x.t);
+console.log(JSON.stringify({
+  a: say("這領衫傷貴矣，敢會當較俗咧？", "Tsit niá sann siunn kuì--ah, kám ē-tàng khah sio̍k--leh?"),
+  b: say("我有3个囡仔。", "Guá ū sann ê gín-á."),
+  c: say("我講OK。好！", "Guá kóng ookhe. Hó!"),
+  audio: T.readings("矣", "--ah")[0].a,
+  yes: ["我毋知影", "佇佗位？", "今仔日真熱", "你食飽未", "𪜶兜", "阮兜"].map(T.isTaiwanese),
+  no: ["毋庸置疑", "佇立", "聯袂出席", "華佗", "阮先生", "遮住", "今天天氣很好", "我唔知", "小囡", "愛人"].map(T.isTaiwanese),
+  own: [["毋", "知"], ["咧", "食"], ["咧", "。"], ["這", "本"], ["這", "是"], ["書", ""]].map(([c, n]) => T.usual(c, n)?.t ?? null),
+}));""")
+    assert got["a"] == ["chit", "niá", "saⁿ", "siuⁿ", "kùi", "--ah", "kám", "ē", "tàng", "khah", "sio̍k", "--leh"]
+    assert got["b"] == ["góa", "ū", "ê", "gín", "á"]
+    assert got["c"] == [None, None, "hó"]                    # doesn't line up: left to the app
+    assert got["audio"] == "h:--ah"
+    assert all(got["yes"]) and not any(got["no"])
+    assert got["own"] == ["m̄", "teh", "--leh", "chit", "che", None]
+
+
+RELAY = """
+import { pathToFileURL } from "node:url";
+const W = (await import(pathToFileURL("relay/worker.js"))).default, sent = [];
+let polls = 0;
+globalThis.fetch = async (u, o = {}) => {
+  sent.push([u, o.method || "GET", o.headers || {}, String(o.body || "")]);
+  if (u.includes("lohankha")) {
+    if (o.method !== "POST") return new Response("", { headers: { "Set-Cookie": "csrftoken=tok" + sent.length + "; Path=/" } });
+    if (globalThis.stale) { globalThis.stale = false; return new Response("", { status: 403 }); }
+    return Response.json({ success: true, result: { output: "\u4eca\u4ed4\u65e5", lmj: "Kin-a-jit" } });
+  }
+  if (o.method === "POST") return Response.json({ id: "j1", status: "queued" }, { status: 202 });
+  return Response.json(polls++ ? { id: "j1", status: "completed", result: { hanji: "H", tailo: "T" } } : { id: "j1", status: "processing" });
+};
+const HOME = "https://zzz9269.github.io";
+const ask = async (body, env = { ENGINE: "lohankha" }, origin = HOME, method = "POST", ip = "1") => {
+  const r = await W.fetch(new Request("https://relay.test/", { method, headers: { Origin: origin, "CF-Connecting-IP": ip }, body: method === "POST" ? JSON.stringify(body) : undefined }), env);
+  return [r.status, r.headers.get("Access-Control-Allow-Origin"), r.status === 204 ? null : await r.json()];
+};
+"""
+
+
+@needs_node
+def test_relay_refuses_what_it_should():
+    got = node(RELAY + """
+const ok = { q: "x", from: "zh", to: "nan" }, L = { ENGINE: "lohankha" };
+const out = {
+  site: await ask(ok, L, "https://elsewhere.test"), off: await ask(ok, {}), odd: await ask(ok, { ENGINE: "constructor" }),
+  get: await ask(null, L, HOME, "GET"), pre: await ask(null, L, HOME, "OPTIONS"),
+  empty: await ask({ ...ok, q: "  " }), long: await ask({ ...ok, q: "x".repeat(501) }), type: await ask({ ...ok, q: 5 }),
+  pair: await ask({ ...ok, to: "en" }), lang: await ask({ ...ok, from: "toString" }),
+};
+out.sent = sent.length;
+const many = []; for (let i = 0; i < 22; i++) many.push((await ask(ok, L, HOME, "POST", "busy"))[0]);
+out.many = many; out.other = (await ask(ok, L, HOME, "POST", "2"))[0];
+console.log(JSON.stringify(out));""")
+    assert got["site"][:2] == [403, None]
+    assert [got[k][0] for k in ("off", "odd", "get", "pre")] == [503, 503, 405, 204]
+    assert [got[k][0] for k in ("empty", "long", "type", "pair", "lang")] == [400] * 5
+    assert got["sent"] == 0                                  # nothing reached a translator
+    assert got["many"] == [200] * 20 + [429] * 2 and got["other"] == 200
+
+
+@needs_node
+def test_relay_engines():
+    got = node(RELAY + """
+const a = await ask({ q: "\u4eca\u5929", from: "zh", to: "nan" });
+const first = sent.length; await ask({ q: "x", from: "nan", to: "en" }); const second = sent.length - first;
+globalThis.stale = true; const again = await ask({ q: "y", from: "zh-cn", to: "nan" });
+const loh = sent.splice(0);
+const ez = { ENGINE: "eztranslate", EZ_KEY: "secret-key" };
+const b = await ask({ q: "\u4eca\u5929", from: "zh", to: "nan" }, ez), back = await ask({ q: "x", from: "nan", to: "zh" }, ez);
+globalThis.fetch = async () => { throw new Error("secret-key leaked"); };
+const broken = await ask({ q: "x", from: "zh", to: "nan" }, ez);
+console.log(JSON.stringify({ a, first, second, again: again[0], body: loh[1][3], back: back[0], token: loh.at(-1)[2]["X-CSRFToken"], b, auth: sent.every((s) => s[2].Authorization === "Bearer secret-key"), job: sent.map((s) => s[1]), broken }));""")
+    assert got["a"][0] == 200 and got["a"][2] == {"text": "今仔日", "tailo": "Kin-a-jit"}
+    assert (got["first"], got["second"]) == (2, 1)           # the token is asked for once
+    assert "input_lang=zh-tw" in got["body"] and "output_format=tai-han" in got["body"]
+    assert got["again"] == 200 and got["token"] != "tok1"    # and again when it runs out
+    assert got["b"][2] == {"text": "H", "tailo": "T"} and got["auth"] and got["job"] == ["POST", "GET", "GET"]
+    assert got["back"] == 400
+    assert got["broken"][0] == 502 and "secret" not in json.dumps(got["broken"])
+
+
+def test_taiwanese_is_offered_only_with_a_relay():
+    js = (ROOT / "web" / "js" / "translate.js").read_text("utf-8")
+    url = re.search(r'RELAY = \{ url: "([^"]*)"', js)[1]
+    assert url == "" or url.startswith("https://")
+    assert "...(RELAY.url ? [{ id: \"nan\"" in js

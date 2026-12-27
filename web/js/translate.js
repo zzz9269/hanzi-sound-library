@@ -1,14 +1,21 @@
 // Machine translation for the Translate page, by MyMemory
 // (https://mymemory.translated.net): free, no key, at most 500 bytes a request
 // and 5,000 characters a day for each internet connection.
+import { isTaiwanese } from "./taigi.js";
 const API = "https://api.mymemory.translated.net/get";
 const MAX_BYTES = 480;
 export const MAX_CHARS = 1000;
+
+/** Taiwanese Hokkien comes from another translator, through a small relay
+ *  (relay/README.md). Until the relay's address is here the page doesn't offer
+ *  it. ``langs`` go to the relay as they are, the others by way of Mandarin. */
+export const RELAY = { url: "", by: "Lohankha", site: "https://translate.lohankha.tw/en/", langs: ["zh", "en", "ja", "ko"] };
 
 export const LANGS = [
   { id: "en", name: "English", native: "English", code: "en" },
   { id: "zh", name: "Mandarin", native: "國語", code: "zh-TW", col: "Mandarin" },
   { id: "yue", name: "Cantonese", native: "廣東話", code: "yue", col: "Cantonese" },
+  ...(RELAY.url ? [{ id: "nan", name: "Taiwanese Hokkien", native: "臺語", col: "Hokkien" }] : []),
   { id: "ja", name: "Japanese", native: "日本語", code: "ja", col: "Japanese On" },
   { id: "ko", name: "Korean", native: "한국어", code: "ko", tts: "ko-KR" },
   { id: "vi", name: "Vietnamese", native: "Tiếng Việt", code: "vi", tts: "vi-VN" },
@@ -18,11 +25,12 @@ export const lang = (id) => LANGS.find((l) => l.id === id);
 const YUE = /[嘅唔喺咗哋冇嚟啲嗰咁嘢咩睇瞓攞啱嚿佢諗嗌氹]|[聽听琴尋寻]日|而家|邊度|边度|邊個|边个|點解|点解|幾多|溫書/;
 const VI = /[ăđơưĩũạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹ]/i;
 /** The language of what was typed: kana, hangul, characters only Cantonese
- *  uses, Vietnamese letters, any other hanzi, else English. */
+ *  or Taiwanese uses, Vietnamese letters, any other hanzi, else English. */
 export function detect(text) {
   const s = text.normalize("NFC");
   if (/[ぁ-ヺ]/.test(s)) return "ja";
   if (/[가-힣]/.test(s)) return "ko";
+  if (lang("nan") && isTaiwanese(s)) return "nan";
   if (YUE.test(s)) return "yue";
   if (/\p{Script=Han}/u.test(s)) return "zh";
   return VI.test(s) ? "vi" : "en";
@@ -75,16 +83,39 @@ async function ask(q, pair) {
   return t;
 }
 
+const relayed = new Map();
+/** One piece into or out of Taiwanese: {text, tailo}. */
+function askRelay(q, from, to) {
+  const key = `${from}|${to}|${q}`;
+  if (!relayed.has(key)) relayed.set(key, (async () => {
+    const r = await fetch(RELAY.url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ q, from, to }), referrerPolicy: "no-referrer", credentials: "omit" });
+    if (r.status === 429) throw new Limit("relay");
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || !j.text) throw new Error(`no translation (${r.status})`);
+    return j;
+  })().catch((err) => { relayed.delete(key); throw err; }));
+  return relayed.get(key);
+}
+const said = new Map();
+/** How a Taiwanese translation is said, in Tâi-lô. */
+export const tailoOf = (text) => said.get(text) || "";
+
 /** ``text`` in another language, line by line. */
 export async function translate(text, from, to, { simplified = false } = {}) {
   if (from === to) return text;
-  const pair = `${from === "zh" && simplified ? "zh-CN" : lang(from).code}|${lang(to).code}`;
-  const glue = to === "zh" || to === "yue" || to === "ja" ? "" : " ";
+  const relay = from === "nan" || to === "nan";
+  if (relay && !RELAY.langs.includes(from === "nan" ? to : from)) return translate(await translate(text, from, "zh"), "zh", to);
+  const src = from === "zh" && simplified ? "zh-CN" : relay ? from : lang(from).code, pair = `${src}|${lang(to).code}`;
+  const tailo = [];
+  const one = relay ? async (c) => { const j = await askRelay(c, src.toLowerCase(), to); tailo.push(j.tailo || ""); return j.text; } : (c) => ask(c, pair);
+  const glue = to === "zh" || to === "yue" || to === "nan" || to === "ja" ? "" : " ";
   const lines = [];
   for (const line of text.split("\n")) {
     const got = [];
-    for (const c of chunks(line)) got.push(/[\p{L}\p{N}]/u.test(c) ? await ask(c, pair) : c);
+    for (const c of chunks(line)) got.push(/[\p{L}\p{N}]/u.test(c) ? await one(c) : c);
     lines.push(got.join(glue));
   }
-  return lines.join("\n");
+  const out = lines.join("\n");
+  if (to === "nan") said.set(out, tailo.join(" . "));
+  return out;
 }

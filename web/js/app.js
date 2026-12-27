@@ -7,6 +7,7 @@ import * as N from "./notation.js";
 import * as X from "./dict.js";
 import * as M from "./mixed.js";
 import * as Tr from "./translate.js";
+import * as TW from "./taigi.js";
 import { jaCells, mayHaveNames, splitWords } from "./ja.js";
 import { minEvidence, southernMinEvidence, oldHokkienSource, oldFuzhouSource } from "./refs.js";
 
@@ -668,7 +669,8 @@ function formsNote(e, simp) {
 
 /** First reading for a column at each position: [{ch, r, han, pos, poly, how}].
  *  A word reading wins over the character's first reading; a reading the
- *  user picked (`overrides`, keyed by pos) wins over both. `poly` marks a
+ *  user picked or a translator gave (`overrides`, keyed by pos: a reading or
+ *  its text) wins over both. `poly` marks a
  *  character whose reading was a guess among several. With `literary`,
  *  Hokkien/Teochew take the literary (文讀) reading where one is marked, as
  *  classical poems are recited (and colloquial word readings are skipped). */
@@ -677,6 +679,7 @@ function perChar(list, ents, colId, { literary = false, overrides = null, base =
   const k = D.colIdx(colId);
   const lit = literary && MIN_LANGS.has(colId);
   const ctx = WORD_KEY[colId] && !lit ? wordReadings(list, ents, WORD_KEY[colId]) : [];
+  const taiwanese = colId === "Hokkien" && !lit && TW.isTaiwanese(list.join(""));
   return list.map((ch, i) => {
     const e = ents[i];
     const rs = e?.v?.[k] || [];
@@ -687,9 +690,11 @@ function perChar(list, ents, colId, { literary = false, overrides = null, base =
       r = rs.find((x) => nfc(x.t) === nfc(t)) || (t === ctx[i] ? { t } : { t, s: "g" }); how = "word";
       if (r.s && t === ctx[i]) r = { ...r, s: "" };    // recorded for Singapore in this very word
     }
+    const own = taiwanese && !ctx[i] && TW.usual(ch, list[i + 1]);
+    if (own) { r = rs.find((x) => x.t === own.t && x.a) || own; how = "word"; }
     const pos = `${base}${i}`;
     const o = overrides?.get(pos);
-    if (o) { r = rs.find((x) => x.t === o) || { t: o }; how = "picked"; }
+    if (o) { r = rs.find((x) => x.t === (o.t || o)) || (o.t ? o : { t: o }); how = "picked"; }
     // reconstructions: the same sound-alike as the character page's IPA line,
     // and the form without the scholar's note: *sreŋ (or *s.reŋ ?)
     const sys = HIST_SYS[colId];
@@ -1041,7 +1046,9 @@ function langSelect(id, value) {
     `<option value="${esc(l)}" ${l === value ? "selected" : ""}>${esc(langName(l))}${COL(l)?.audio || ["Hokkien", "Teochew"].includes(l) ? "  🔊" : ""}</option>`).join("")}</select>`;
 }
 
-async function renderReading(text, lang, out, { big = false, literary = false, wrap = false } = {}) {
+/** ``given``: a reading (or null) for each hanzi in turn, where a translator
+ *  said how it reads the sentence. */
+async function renderReading(text, lang, out, { big = false, literary = false, wrap = false, given = [] } = {}) {
   const sentences = (text.match(SENT_RE) || []).map((s) => s.trim()).filter(Boolean);
   const all = [...new Set(D.chars(text).filter(D.isHan))];
   out.innerHTML = `<div class="loading"><span class="spinner"></span>Reading ${all.length} characters…</div>`;
@@ -1049,6 +1056,8 @@ async function renderReading(text, lang, out, { big = false, literary = false, w
   const E = Object.fromEntries(all.map((c, i) => [c, ents[i]]));
   const names = lang === "Japanese On" && mayHaveNames(D.chars(text.trim())) ? await D.jaNames(all, ents).catch(() => null) : null;
   const ctx = readerCtx = out.reader = { lang, overrides: new Map(), E, literary, out };
+  let nth = 0;
+  if (given.length) sentences.forEach((s, si) => D.chars(s).forEach((c, i) => { if (D.isHan(c) && given[nth++]) ctx.overrides.set(`${si}:${i}`, given[nth - 1]); }));
   const sentenceHTML = (s, si) => {
     const list = D.chars(s);
     const cells = perChar(list, list.map((c) => E[c] || null), lang, { literary, overrides: ctx.overrides, base: `${si}:`, names });
@@ -1062,12 +1071,14 @@ async function renderReading(text, lang, out, { big = false, literary = false, w
   // long texts: draw the first part at once, the rest in batches, so a pasted
   // chapter doesn't freeze the page
   const BATCH = 60;
-  out.innerHTML = note + sentences.slice(0, BATCH).map(sentenceHTML).join("");
+  // a translation comes first, the note on how it's read after it
+  out.innerHTML = (wrap ? "" : note) + sentences.slice(0, BATCH).map(sentenceHTML).join("");
   for (let i = BATCH; i < sentences.length; i += BATCH) {
     await new Promise((r) => setTimeout(r, 0));
     if (out.reader !== ctx) return;                   // a newer reading replaced this one
     out.insertAdjacentHTML("beforeend", sentences.slice(i, i + BATCH).map((s, j) => sentenceHTML(s, i + j)).join(""));
   }
+  if (wrap && note) out.insertAdjacentHTML("beforeend", note);
 }
 
 /** Give one character on the Read page another reading (from the peek sheet). */
@@ -1121,7 +1132,8 @@ async function readView(fromUrl = "") {
 }
 
 // --------------------------------------------------------------- translate --
-// Any of six languages into any other. Korean comes out in mixed script, its
+// Any of the languages into any other (Taiwanese Hokkien once the relay is set
+// up: translate.js). Korean comes out in mixed script, its
 // words from Chinese in hanja, and Vietnamese in Hán tự and chữ Nôm, with the
 // hangul or quốc ngữ above (mixed.js); Mandarin, Cantonese and Japanese with
 // their readings, as on the Read page.
@@ -1264,13 +1276,13 @@ async function translateView(arg = "") {
     <h1 class="page-title">Translate <span class="han muted" style="font-size:20px">翻譯</span></h1>
     <p class="page-sub">Korean comes out with its hanja, Vietnamese in Hán tự and chữ Nôm, and you can tap any character.</p>
     <form class="card pad tr-form" id="tr-form">
-      <textarea class="input" id="tr-text" maxlength="${Tr.MAX_CHARS}" aria-label="Text to translate" placeholder="Type in English, 中文, 廣東話, 日本語, 한국어 or Tiếng Việt">${esc(given || D.store.get("trDraft", ""))}</textarea>
+      <textarea class="input" id="tr-text" maxlength="${Tr.MAX_CHARS}" aria-label="Text to translate" placeholder="Type in English, 中文, 廣東話, ${Tr.lang("nan") ? "臺語, " : ""}日本語, 한국어 or Tiếng Việt">${esc(given || D.store.get("trDraft", ""))}</textarea>
       <div class="tr-field"><span>To</span><div class="chips" role="group" aria-label="Translate to">${[...Tr.LANGS, { id: "all", name: "All" }].map((l) =>
         `<button type="button" class="chip-btn tr-to${l.id === st.to ? " on" : ""}" data-to="${l.id}" aria-pressed="${l.id === st.to}">${esc(l.name)}</button>`).join("")}</div></div>
       <div class="tr-row"><label class="tr-field"><span>From</span><select class="select" id="tr-from"><option value="auto">Detect language</option>${Tr.LANGS.map((l) =>
         `<option value="${l.id}"${l.id === st.from ? " selected" : ""}>${esc(l.name)}</option>`).join("")}</select></label>
         <button class="btn primary" type="submit">Translate</button></div>
-      <p class="min-note">Your text is sent to MyMemory, an online translation service that may keep it. Don't enter anything private.</p>
+      <p class="min-note">Your text is sent to MyMemory, an online translation service that may keep it.${Tr.lang("nan") ? ` For Taiwanese Hokkien it goes to ${esc(Tr.RELAY.by)}.` : ""} Don't enter anything private.</p>
     </form>
     <div id="tr-out"></div>
     ${footer()}
@@ -1304,7 +1316,7 @@ async function runTranslate(text, from, to, out, live) {
   const same = !targets.length, own = from !== "en" || same;
   out.innerHTML = (same ? `<p class="page-sub">That's already ${esc(src.name)}. Choose another language to translate it.</p>` : `<div class="card tr-card">${targets.map((l) => box(l)).join("")}</div>`)
     + (own ? `<div class="card tr-card">${box(src, "Your text")}</div>` : "")
-    + (same ? "" : `<p class="min-note">Translated by machine (<a href="https://mymemory.translated.net/" target="_blank" rel="noopener">MyMemory</a>), so it can be wrong.</p>`);
+    + (same ? "" : `<p class="min-note">Translated by machine (<a href="https://mymemory.translated.net/" target="_blank" rel="noopener">MyMemory</a>${src.id === "nan" || targets.some((l) => l.id === "nan") ? `; Taiwanese Hokkien by <a href="${esc(Tr.RELAY.site)}" target="_blank" rel="noopener">${esc(Tr.RELAY.by)}</a>` : ""}), so it can be wrong.</p>`);
   const got = { [from]: text };
   const at = (id) => out.querySelector(`[data-tr="${id}"]`);
   const tools = (id, t, copy) => {
@@ -1315,13 +1327,14 @@ async function runTranslate(text, from, to, out, live) {
   const draw = async (id) => {
     const l = Tr.lang(id), el = at(id)?.querySelector(".tr-text"), t = got[id];
     if (!el) return;
-    if (l.col) { await renderReading(t, l.col, el, { big: true, wrap: true }); }
+    if (l.col) { await renderReading(t, l.col, el, { big: true, wrap: true, given: id === "nan" ? TW.readings(t, Tr.tailoOf(t)) : [] }); }
     else el.innerHTML = `<p class="tr-en">${esc(t)}</p>`;
     tools(id, t, () => t);
   };
   const fail = (id, err) => {
     at(id).querySelector(".tr-text").innerHTML = `<p class="tr-fail">${err instanceof Tr.Limit
-      ? "Today's free translations are used up for this internet connection (5,000 characters a day). They come back tomorrow."
+      ? err.message ? "That's a lot of translations in one minute. Wait a moment and try again."
+      : "Today's free translations are used up for this internet connection (5,000 characters a day). They come back tomorrow."
       : navigator.onLine === false || err instanceof TypeError ? "Couldn't reach the translation service. Check your connection and try again."
         : "The translation service had no answer for this. Try again, or put it another way."}</p>`;
   };
@@ -1586,7 +1599,7 @@ function homeView() {
         <div class="daily-words" id="daily-w"></div>
       </div>
       <div class="tiles">
-        <a class="tile wide" href="#/translate"><span class="han">譯</span><b>Translate</b><span>Six languages, with Korean in hanja and Vietnamese in chữ Nôm</span></a>
+        <a class="tile wide" href="#/translate"><span class="han">譯</span><b>Translate</b><span>${Tr.lang("nan") ? "Seven" : "Six"} languages, with Korean in hanja and Vietnamese in chữ Nôm</span></a>
         <a class="tile" href="#/read"><span class="han">讀</span><b>Read</b><span>Any text, with readings over every character</span></a>
         <a class="tile" href="#/poems"><span class="han">詩</span><b>Poems</b><span>Tang & Song poetry, recite mode</span></a>
         <a class="tile" href="#/s/water"><span class="han">英</span><b>Search English</b><span>Find characters by meaning</span></a>
