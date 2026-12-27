@@ -5,8 +5,10 @@ be called from a web page. `worker.js` is a small server that stands in between.
 It runs on Cloudflare Workers, whose free plan allows 100,000 requests a day, and
 stores nothing.
 
-**It is switched off.** The page doesn't offer Taiwanese until `RELAY.url` in
-`web/js/translate.js` has an address.
+**It is switched on**, with Lohankha, at `https://relay.hanzi-sound.workers.dev/`
+(since 27 December 2026). To switch it off, empty `RELAY.url` in
+`web/js/translate.js`: the page then stops offering Taiwanese. A change to
+`worker.js` here reaches the relay only when it is pasted into the Worker again.
 
 | `ENGINE` | Languages | Cost | Needs |
 |---|---|---|---|

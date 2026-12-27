@@ -9,7 +9,7 @@ export const MAX_CHARS = 1000;
 /** Taiwanese Hokkien comes from another translator, through a small relay
  *  (relay/README.md). Until the relay's address is here the page doesn't offer
  *  it. ``langs`` go to the relay as they are, the others by way of Mandarin. */
-export const RELAY = { url: "", by: "Lohankha", site: "https://translate.lohankha.tw/en/", langs: ["zh", "en", "ja", "ko"] };
+export const RELAY = { url: "https://relay.hanzi-sound.workers.dev/", by: "Lohankha", site: "https://translate.lohankha.tw/en/", langs: ["zh", "en", "ja", "ko"] };
 
 export const LANGS = [
   { id: "en", name: "English", native: "English", code: "en" },
