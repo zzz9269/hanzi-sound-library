@@ -154,6 +154,9 @@ def test_nom_font_covers_the_page(tables):
         has.update(range(int(a, 16), int(b or a, 16) + 1))
     files = re.findall(r"fonts/(nom-[^\"]+)", css)
     assert files and {f.name for f in (ROOT / "web" / "fonts").glob("nom-*")} == set(files)
+    app = (ROOT / "web" / "css" / "app.css").read_text("utf-8")
+    for stack in ("--font-ui", "--font-han"):
+        assert '"Nom Na Tong"' in re.search(stack + r":(.*?);", app, re.S)[1], stack
     vi = json.loads((tables / "vi.json").read_text("utf-8"))["w"]
     need = {c for v in vi.values() for r in (v if isinstance(v[0], list) else [v]) for c in r[0] if rare(c)}
     assert len({c for c in need if ord(c) not in has}) <= 0.01 * len(need)
