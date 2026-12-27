@@ -284,6 +284,46 @@ console.log(JSON.stringify({ a, first, second, again: again[0], body: loh[1][3],
     assert got["broken"][0] == 502 and "secret" not in json.dumps(got["broken"])
 
 
+@needs_node
+def test_taiwanese_answers_in_the_language_asked_for():
+    """The translator mixes up languages when it is asked for two things at once."""
+    got = node("""
+import { pathToFileURL } from "node:url";
+const T = await import(pathToFileURL("web/js/translate.js"));
+const IN = { en: "Where to?", ja: "どこへ？", ko: "어디로?", zh: "去哪裡？", nan: "欲去佗？" };
+let now = 0, most = 0, asked = 0, reply;
+globalThis.fetch = async (u, o) => {
+  const { q, to } = JSON.parse(o.body); asked++; most = Math.max(most, ++now);
+  await new Promise((ok) => setTimeout(ok, 5)); now--;
+  return Response.json({ text: reply(to, asked, q), tailo: "" });
+};
+const go = async (f, q, to, from = "nan") => { asked = 0; reply = f; const t = await T.translate(q, from, to).catch((e) => "! " + e.message); return [t, asked]; };
+reply = (to) => IN[to];
+const all = await Promise.all(["en", "zh", "ja", "ko"].map((l) => T.translate("a", "nan", l)));
+const fits = (l) => Object.values(IN).map((t) => T.inLanguage(t, l));
+console.log(JSON.stringify({ all, most,
+  again: await go((to, n) => n < 3 ? IN.ko : IN[to], "b", "en"),
+  never: await go(() => IN.ko, "c", "ja"),
+  after: await go((to) => IN[to], "c", "ja"),
+  kanji: await go(() => "台湾大学", "d", "ja"),
+  chinese: await go((to, n) => n < 2 ? IN.zh : IN.ja, "e", "ja"),
+  into: await go(() => IN.nan, "Where to?", "nan", "en"),
+  fits: Object.fromEntries(["en", "ja", "ko", "zh", "nan"].map((l) => [l, fits(l)])),
+  same: [T.inLanguage("OK", "nan", "OK"), T.inLanguage("25", "en", "25"), T.inLanguage("「の」是什麼？", "zh", "「の」是啥？"), T.inLanguage("The word 好 means good.", "en")],
+}));""")
+    assert got["all"] == ["Where to?", "去哪裡？", "どこへ？", "어디로?"] and got["most"] == 1
+    assert got["again"] == ["Where to?", 3]                  # asked again until it is English
+    assert got["never"] == ["! answers in another language", 4]
+    assert got["after"] == ["どこへ？", 1]                    # and a failure isn't remembered
+    assert got["kanji"] == ["台湾大学", 2]                     # no kana: believed when it comes back the same
+    assert got["chinese"] == ["どこへ？", 2]
+    assert got["into"] == ["欲去佗？", 1]
+    assert got["fits"] == {"en": [True, False, False, False, False], "ja": [False, True, False, None, None],
+                           "ko": [False, False, True, False, False], "zh": [False, False, False, True, True],
+                           "nan": [False, False, False, True, True]}
+    assert got["same"] == [True] * 4
+
+
 def test_taiwanese_is_offered_only_with_a_relay():
     js = (ROOT / "web" / "js" / "translate.js").read_text("utf-8")
     url = re.search(r'RELAY = \{ url: "([^"]*)"', js)[1]

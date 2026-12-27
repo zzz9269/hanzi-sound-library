@@ -83,17 +83,49 @@ async function ask(q, pair) {
   return t;
 }
 
+const KANA = /[\p{Script=Hiragana}\p{Script=Katakana}]/u, HANGUL = /\p{Script=Hangul}/u, HAN = /\p{Script=Han}/u;
+/** Whether an answer to ``q`` can be in the language asked for; null when it
+ *  could be Japanese or Chinese (學校). */
+export function inLanguage(t, to, q = "") {
+  if (t === q || !/\p{L}/u.test(t)) return true;              // a name or a number
+  const stray = (re) => re.test(t) && !re.test(q);            // and not quoted from the question
+  if (to === "ko") return HANGUL.test(t);
+  if (to === "ja") return stray(HANGUL) ? false : KANA.test(t) || (HAN.test(t) ? null : false);
+  if (to === "en") return (t.match(/\p{Script=Latin}/gu) || []).length * 2 > t.match(/\p{L}/gu).length;
+  return HAN.test(t) && !stray(KANA) && !stray(HANGUL);
+}
+
 const relayed = new Map();
-/** One piece into or out of Taiwanese: {text, tailo}. */
+let turn = Promise.resolve();
+/** One piece into or out of Taiwanese: {text, tailo}.
+ *
+ *  Lohankha answers in the wrong language when it works on two requests at
+ *  once (seen 2026-12-27: Korean for English and Japanese). So this page asks
+ *  one thing at a time, and as other people ask too, an answer in another
+ *  language is asked for again, and never shown. */
 function askRelay(q, from, to) {
   const key = `${from}|${to}|${q}`;
-  if (!relayed.has(key)) relayed.set(key, (async () => {
-    const r = await fetch(RELAY.url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ q, from, to }), referrerPolicy: "no-referrer", credentials: "omit" });
+  const once = async () => {
+    const r = await fetch(RELAY.url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ q, from, to }), referrerPolicy: "no-referrer", credentials: "omit", signal: AbortSignal.timeout?.(20000) });
     if (r.status === 429) throw new Limit("relay");
     const j = await r.json().catch(() => ({}));
     if (!r.ok || !j.text) throw new Error(`no translation (${r.status})`);
     return j;
-  })().catch((err) => { relayed.delete(key); throw err; }));
+  };
+  const sure = async () => {
+    for (let n = 0, before = ""; n < 4; n++) {
+      if (n) await new Promise((ok) => setTimeout(ok, 300 * n));
+      const j = await once(), fits = inLanguage(j.text, to, q);
+      if (fits || (fits === null && j.text === before)) return j;
+      before = j.text;
+    }
+    throw new Error("answers in another language");
+  };
+  if (!relayed.has(key)) {
+    const mine = turn.then(sure);
+    turn = mine.catch(() => {});
+    relayed.set(key, mine.catch((err) => { relayed.delete(key); throw err; }));
+  }
   return relayed.get(key);
 }
 const said = new Map();
