@@ -10,8 +10,8 @@ translations, and `gpt-oss-120b` on Cloudflare's own
 [Workers AI](https://developers.cloudflare.com/workers-ai/) picks the one a local
 would say, or fixes it. Cloudflare
 [keeps none of the text](https://developers.cloudflare.com/workers-ai/platform/data-usage/).
-The free plan gives 10,000 neurons a day, roughly 400 sentences (an estimate). When
-they run out the calls fail and cost nothing, and the page shows the machine
+The free plan gives 10,000 neurons a day, about 800 short sentences (75 took 907 on
+27 December 2026). When they run out the calls fail and cost nothing, and the page shows the machine
 translation as it is.
 
 **It is switched on**, with Lohankha, at `https://relay.hanzi-sound.workers.dev/`
