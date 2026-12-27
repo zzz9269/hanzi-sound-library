@@ -7,7 +7,7 @@ const SHELL = `hz-shell-${BUILD}`;
 const DATA = "hz-data";
 const FONTS = "hz-fonts";
 const SHELL_FILES = [
-  "./", "index.html", "manifest.webmanifest", "css/app.css",
+  "./", "index.html", "manifest.webmanifest", "css/app.css", "css/nom.css",
   "js/app.js", "js/data.js", "js/audio.js", "js/wikt.js", "js/tree.js", "js/refs.js", "js/phono.js", "js/compare.js", "js/notation.js", "js/dict.js", "js/ja.js", "js/ja-alone.js", "js/mixed.js", "js/translate.js",
   "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png",
 ];
@@ -102,6 +102,8 @@ self.addEventListener("fetch", (ev) => {
       ev.respondWith(cacheFirst(DATA, req, ev));
       return;
     }
+    // named after their contents, so a kept copy is never out of date
+    if (rel.startsWith("fonts/")) { ev.respondWith(cacheFirst(FONTS, req, ev)); return; }
     if (req.mode === "navigate") {
       ev.respondWith(staleWhileRevalidate(SHELL, new Request("index.html")).catch(() => caches.match("./")));
       return;

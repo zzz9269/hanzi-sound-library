@@ -142,3 +142,27 @@ console.log(JSON.stringify({{
     # never a stored sentence that is only like the one asked for
     assert got["picks"] == ["Ga gần nhất ở đâu & khi nào?", "학교", ""]
     assert got["whole"] and got["most"] <= 500 and got["wide"] == 400
+
+
+def test_nom_font_covers_the_page(tables):
+    """Phones have no font for most chữ Nôm. If this fails after a new
+    dictionary, run ``python -m hanzihub.nom_font`` again."""
+    from hanzihub.nom_font import rare
+    css = (ROOT / "web" / "css" / "nom.css").read_text("utf-8")
+    has = set()
+    for a, b in re.findall(r"U\+([0-9A-F]+)(?:-([0-9A-F]+))?", css):
+        has.update(range(int(a, 16), int(b or a, 16) + 1))
+    files = re.findall(r"fonts/(nom-[^\"]+)", css)
+    assert files and {f.name for f in (ROOT / "web" / "fonts").glob("nom-*")} == set(files)
+    vi = json.loads((tables / "vi.json").read_text("utf-8"))["w"]
+    need = {c for v in vi.values() for r in (v if isinstance(v[0], list) else [v]) for c in r[0] if rare(c)}
+    assert len({c for c in need if ord(c) not in has}) <= 0.01 * len(need)
+
+
+def test_offline_files_exist():
+    shell = re.search(r"SHELL_FILES = \[(.*?)\];", (ROOT / "web" / "sw.js").read_text("utf-8"), re.S)[1]
+    for f in re.findall(r'"([^"]+)"', shell):
+        assert (ROOT / "web" / f).exists(), f
+    # every script the app loads is kept for offline use
+    for f in (ROOT / "web" / "js").glob("*.js"):
+        assert f"js/{f.name}" in shell, f.name

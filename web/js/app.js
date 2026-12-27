@@ -1136,7 +1136,7 @@ let glyphOf = null;
 async function checkGlyphs(chars) {
   const late = [...new Set(chars)].filter((c) => !shown.has(c) && (c.length > 1 || (c >= "㐀" && c <= "䶿")));
   if (!late.length) return;
-  await document.fonts?.load?.('24px "Noto Serif TC"', late.join("")).catch(() => {});
+  await document.fonts?.load?.('24px "Noto Serif TC", "Nom Na Tong"', late.join("")).catch(() => {});
   if (!glyphOf) {
     const cv = Object.assign(document.createElement("canvas"), { width: 32, height: 32 }), g = cv.getContext("2d", { willReadFrequently: true });
     const font = `24px ${getComputedStyle(document.documentElement).getPropertyValue("--font-han") || "serif"}`;

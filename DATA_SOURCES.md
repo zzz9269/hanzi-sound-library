@@ -54,6 +54,14 @@ Google Cloud Text-to-Speech / Translation (needs your own key).
 If you are a rights holder and something here should be credited differently
 or removed, please open an issue.
 
+### Nom Na Tong font
+
+`web/fonts/nom-*.woff2` are cut from **Nom Na Tong** 5.21
+(<https://github.com/nomfoundation/font>, © 2011–2026 The Vietnamese Nôm
+Preservation Foundation, MIT licence, in full in
+`web/fonts/NomNaTong-LICENSE.txt`) by `hanzihub/nom_font.py`, so that chữ Nôm
+and other rare characters show on phones.
+
 ### Nôm Na Việt word list licence
 
 MIT License
