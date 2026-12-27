@@ -157,17 +157,17 @@ export function soundFix(t, draft, given) {
     && strays.every((w) => given.toLowerCase().includes(w.toLowerCase()));
 }
 const fixed = new Map();
-/** Machine translations into or from Cantonese, best one last, put right by a
- *  language model behind the relay. When it has no usable answer the best one
- *  stands: the model is a bonus with a daily limit. */
-function polish(q, from, to, drafts) {
-  const draft = drafts.at(-1), key = `${from}|${to}|${q}|${drafts.join("|")}`;
+/** A machine translation into or from Cantonese, put right by a language model
+ *  behind the relay. When it has no usable answer the ``draft`` stands: the
+ *  model is a bonus with a daily limit. */
+function polish(q, from, to, draft) {
+  const key = `${from}|${to}|${q}|${draft}`;
   if (!RELAY.url || !HAN.test(draft)) return draft;
   if (!fixed.has(key)) fixed.set(key, (async () => {
     try {
-      const r = await fetch(RELAY.url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ q, from, to, drafts }), referrerPolicy: "no-referrer", credentials: "omit", signal: AbortSignal.timeout?.(POLISH_MS) });
+      const r = await fetch(RELAY.url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ q, from, to, drafts: [draft] }), referrerPolicy: "no-referrer", credentials: "omit", signal: AbortSignal.timeout?.(POLISH_MS) });
       const t = r.ok ? ((await r.json()).text || "").trim() : "";
-      if (soundFix(t, draft, [q, ...drafts].join(" "))) return t;
+      if (soundFix(t, draft, `${q} ${draft}`)) return t;
     } catch { /* offline, too slow or used up */ }
     fixed.delete(key);
     return draft;
@@ -191,23 +191,23 @@ async function pieces(text, to, one) {
  *
  *  Cantonese goes by way of Mandarin, both ways: straight from English 7 of 26
  *  everyday sentences were wrong ("He stood me up" made him help me to my
- *  feet), by way of Mandarin none (2026-12-27). The straight one often has the
- *  more local words, though (打返畀你), so the language model sees both. */
+ *  feet), by way of Mandarin none (2026-12-27). Showing the language model
+ *  the straight one as well changed the wording but fixed nothing: 36 of 36
+ *  were right without it. */
 export async function translate(text, from, to, { simplified = false } = {}) {
   if (from === to) return text;
   const opt = { simplified }, relay = from === "nan" || to === "nan";
   if (from === "yue" && to !== "zh" || to === "yue" && from === "nan" || relay && !RELAY.langs.includes(from === "nan" ? to : from))
     return translate(await translate(text, from, "zh", opt), "zh", to);
   if (to === "yue") return pieces(text, to, async (c) => {
-    const straight = from === "zh" ? "" : ask(c, `${lang(from).code}|yue`).catch(() => "");
     const zh = from === "zh" ? c : await translate(c, from, "zh");
     const yue = localYue(await pieces(zh, to, (z) => ask(z, `${from === "zh" && simplified ? "zh-CN" : "zh-TW"}|yue`)), zh);
-    return localYue(await polish(c, from, to, [...new Set([await straight, yue])].filter(Boolean)), zh);
+    return localYue(await polish(c, from, to, yue), zh);
   });
   const src = from === "zh" && simplified ? "zh-CN" : relay ? from : lang(from).code;
   if (!relay) return pieces(text, to, async (c) => {
     const t = await ask(c, `${src}|${lang(to).code}`);
-    return from === "yue" ? polish(c, from, to, [t]) : t;
+    return from === "yue" ? polish(c, from, to, t) : t;
   });
   const tailo = [];
   const out = await pieces(text, to, async (c) => { const j = await askRelay(c, src.toLowerCase(), to); tailo.push(j.tailo || ""); return j.text; });

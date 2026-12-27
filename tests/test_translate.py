@@ -292,7 +292,7 @@ def test_cantonese_goes_by_way_of_mandarin():
     got = node("""
 import { pathToFileURL } from "node:url";
 const T = await import(pathToFileURL("web/js/translate.js"));
-const sent = [], SAY = { "en|zh-TW": "他放我鴿子。", "zh-TW|yue": "佢放我鴿子。", "yue|zh-TW": "我沒空。", "zh-TW|en": "I'm busy.", "zh-TW|ko": "KO", "en|yue": "佢令我企起身。" };
+const sent = [], SAY = { "en|zh-TW": "他放我鴿子。", "zh-TW|yue": "佢放我鴿子。", "yue|zh-TW": "我沒空。", "zh-TW|en": "I'm busy.", "zh-TW|ko": "KO" };
 let down = false, asked = [], ai = () => ({ status: 503 });
 globalThis.fetch = async (u, o = {}) => {
   if (u === T.RELAY.url) { const b = JSON.parse(o.body); asked.push(b); const a = ai(b); return Response.json({ text: a.text }, { status: a.status || 200 }); }
@@ -320,14 +320,14 @@ out.sound = [["佢放我飛機。", "佢放我鴿子。", "He stood me up."], ["
 console.log(JSON.stringify(out));""")
     said, sent = got["into"]
     assert said[:2] == ["他放我鴿子。", "佢放我飛機。"]            # and said as in Hong Kong
-    assert sent == ["en|ja", "en|yue", "en|zh-TW", "zh-TW|yue"]  # the Mandarin is asked for once
+    assert sent == ["en|ja", "en|zh-TW", "zh-TW|yue"]        # the Mandarin is asked for once
     assert got["from"] == [["I'm busy.", "KO"], ["yue|zh-TW", "zh-TW|en", "zh-TW|ko"]]
     assert got["straight"][1] == ["zh-TW|yue"]
     assert got["lost"] == "none" and got["back"] == "en|ko"  # a failure isn't remembered
     assert got["local"] == ["我只係講笑嘅", "呢度真係好迫", "我頂唔順呢種天氣", "佢受唔到保護", "佢養鴿子"]
     # the drafts are put right by a language model behind the relay, where it can
     assert got["fixed"][0] == ["佢放我飛機呀。", "我沒有空。", "I'm busy."]
-    assert sorted(got["asked"]) == [["He stood me up.", "en", "yue", ["佢令我企起身。", "佢放我飛機。"]], ["我唔得閒。", "yue", "zh", ["我沒空。"]]]
+    assert sorted(got["asked"]) == [["He stood me up.", "en", "yue", ["佢放我飛機。"]], ["我唔得閒。", "yue", "zh", ["我沒空。"]]]
     assert got["crowd"] == "呢度好迫呀。"                    # not the model's Mandarin word
     assert got["odd"] == got["off"] == "佢放我飛機。"          # and the draft stands where it can't
     assert got["sound"] == [True, True, False, False, False, False, False, True]

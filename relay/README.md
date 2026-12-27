@@ -5,14 +5,14 @@ be called from a web page. `worker.js` is a small server that stands in between.
 It runs on Cloudflare Workers, whose free plan allows 100,000 requests a day, and
 stores nothing.
 
-It also improves Cantonese. The page sends the text with one or two machine
-translations, and `gpt-oss-120b` on Cloudflare's own
-[Workers AI](https://developers.cloudflare.com/workers-ai/) picks the one a local
-would say, or fixes it. Cloudflare
+It also improves Cantonese. The page sends the text with its machine translation,
+and `gpt-oss-120b` on Cloudflare's own
+[Workers AI](https://developers.cloudflare.com/workers-ai/) keeps it if a local
+would say it, or fixes it. Cloudflare
 [keeps none of the text](https://developers.cloudflare.com/workers-ai/platform/data-usage/).
 The free plan gives 10,000 neurons a day, about 800 short sentences (75 took 907 on
-27 December 2026). When they run out the calls fail and cost nothing, and the page shows the machine
-translation as it is.
+27 December 2026). When they run out the calls fail and cost nothing, and the
+page shows the machine translation as it is.
 
 **It is switched on**, with Lohankha, at `https://relay.hanzi-sound.workers.dev/`
 (since 27 December 2026). To switch it off, empty `RELAY.url` in
