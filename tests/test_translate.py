@@ -133,14 +133,17 @@ def test_translate_module():
     got = node(f"""const T = await import(new URL("web/js/translate.js", "file:///" + process.cwd().replaceAll("\\\\", "/") + "/"));
 const R = {json.dumps(REPLY)}, long = "나는 내일 도서관에서 친구와 함께 역사를 공부할 거예요. ".repeat(20);
 const cs = T.chunks(long), wide = T.chunks("字".repeat(400));
+let url = ""; globalThis.fetch = async (u) => {{ url = String(u); return Response.json({{ responseStatus: 200, ...R.exact }}); }};
+await T.translate("school", "en", "ko").catch(() => 0);
 console.log(JSON.stringify({{
-  detect: ["我聽日去圖書館溫書。", "明天去圖書館。", "明日は図書館へ行く", "내일 가요", "Ngày mai tôi đi", "See you tomorrow"].map(T.detect),
+  url, detect: ["我聽日去圖書館溫書。", "明天去圖書館。", "明日は図書館へ行く", "내일 가요", "Ngày mai tôi đi", "See you tomorrow"].map(T.detect),
   picks: Object.values(R).map(T.pick),
   whole: cs.join(" ") === long.trim(), most: Math.max(...[...cs, ...wide].map((c) => Buffer.byteLength(c))), wide: wide.join("").length,
 }}));""")
     assert got["detect"] == ["yue", "zh", "ja", "ko", "vi", "en"]
-    # never a stored sentence that is only like the one asked for
-    assert got["picks"] == ["Ga gần nhất ở đâu & khi nào?", "학교", ""]
+    # never a sentence somebody stored, not even one for exactly these words
+    assert got["picks"] == ["Ga gần nhất ở đâu & khi nào?", "", ""]
+    assert "onlyprivate=1" in got["url"] and "mt=1" in got["url"]
     assert got["whole"] and got["most"] <= 500 and got["wide"] == 400
 
 

@@ -60,21 +60,23 @@ export function chunks(text, max = MAX_BYTES) {
 const decode = (s) => s.replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(+n)).replace(/&quot;/g, '"')
   .replace(/&apos;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&");
 
-/** The translation in a reply. MyMemory's own pick can be a stored sentence
- *  that is only like the one asked for, so: its machine translation, or a
- *  stored one for exactly these words. */
+/** The machine translation in a reply. Never one of the sentences people have
+ *  stored: even for exactly these words they can be wrong ("How much does it
+ *  cost?" in Vietnamese was about the cost of a bet) or a joke. */
 export function pick(reply) {
-  const ms = reply.matches || [];
-  const m = ms.find((x) => x["created-by"] === "MT!") || ms.find((x) => +x.match >= 1);
+  const m = (reply.matches || []).find((x) => x["created-by"] === "MT!");
   return m ? decode(m.translation).trim() : "";
 }
 export class Limit extends Error {}
 
+// Leaves the public stored sentences out: with one of those at hand MyMemory
+// doesn't translate at all.
+const FRESH = { onlyprivate: 1, mt: 1 };
 const cache = new Map();
 async function ask(q, pair) {
   const key = `${pair}|${q}`;
   if (cache.has(key)) return cache.get(key);
-  const r = await fetch(`${API}?${new URLSearchParams({ q, langpair: pair })}`, { referrerPolicy: "no-referrer", credentials: "omit" });
+  const r = await fetch(`${API}?${new URLSearchParams({ q, langpair: pair, ...FRESH })}`, { referrerPolicy: "no-referrer", credentials: "omit" });
   const j = await r.json().catch(() => ({}));
   if (r.status === 429 || +j.responseStatus === 429 || j.quotaFinished) throw new Limit();
   const t = r.ok && +j.responseStatus === 200 ? pick(j) : "";
