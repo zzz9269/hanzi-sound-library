@@ -27,6 +27,8 @@ function toneAt(s) {
   return v.index + Math.max(run.indexOf("u"), 0);                        // iú, kúi
 }
 
+// a number or a word in Latin letters counts as one, however long: 25歲
+const UNITS = /\p{Script=Han}|\p{N}+|[^\P{L}\p{Script=Han}]+/gu;
 const PUNCT = /[^\p{L}\p{M}\p{N}\s\u0358ⁿ-]+/u;
 /** The readings of a romanised clause, one a syllable: "khah sio̍k--leh" →
  *  khah, sio̍k, --leh. */
@@ -36,7 +38,7 @@ const syllables = (s) => (s.match(/(?:--)?[\p{L}\p{M}\p{N}\u0358ⁿ]+/gu) || [])
  *  whose syllables don't match its characters one for one gets none (null). */
 export function readings(han, tailo) {
   const parts = (s, n) => s.normalize("NFC").split(PUNCT).map(n).filter((x) => x.length);
-  const cs = parts(han, (x) => Array.from(x).filter((c) => /[\p{L}\p{N}]/u.test(c)));
+  const cs = parts(han, (x) => x.match(UNITS) || []);
   const rs = parts(tailo, syllables);
   const all = cs.flat(), said = rs.flat();
   const pairs = cs.length === rs.length ? cs.map((c, i) => [c, rs[i]]) : [[all, said]];

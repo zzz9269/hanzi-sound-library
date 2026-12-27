@@ -20,7 +20,9 @@ class Refused extends Error { constructor(status, why) { super(why); this.status
 
 const ENGINES = {
   // Lohankha, https://translate.lohankha.tw. Its terms (§4) allow passing its
-  // translations on only with written permission: don't switch this on without it.
+  // translations on only with written permission. Its team gave this app that in
+  // December 2026, for use as built here: through a relay that stores nothing,
+  // with credit and a link on the page. Another app needs its own.
   lohankha: {
     langs: { zh: "zh-tw", "zh-cn": "zh-cn", en: "en", ja: "ja", ko: "ko", nan: "tai" },
     async run(q, from, to) {

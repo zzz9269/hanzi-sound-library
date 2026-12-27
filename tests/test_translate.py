@@ -204,7 +204,8 @@ const say = (h, r) => T.readings(h, r).map((x) => x && x.t);
 console.log(JSON.stringify({
   a: say("這領衫傷貴矣，敢會當較俗咧？", "Tsit niá sann siunn kuì--ah, kám ē-tàng khah sio̍k--leh?"),
   b: say("我有3个囡仔。", "Guá ū sann ê gín-á."),
-  c: say("我講OK。好！", "Guá kóng ookhe. Hó!"),
+  c: say("我有25个。好！", "Guá ū jī-tsa̍p-gōo ê. Hó!"),
+  d: say("伊今年25歲，講OK。", "I kin-nî 25 huè, kóng OK."),
   audio: T.readings("矣", "--ah")[0].a,
   yes: ["我毋知影", "佇佗位？", "今仔日真熱", "你食飽未", "𪜶兜", "阮兜"].map(T.isTaiwanese),
   no: ["毋庸置疑", "佇立", "聯袂出席", "華佗", "阮先生", "遮住", "今天天氣很好", "我唔知", "小囡", "愛人"].map(T.isTaiwanese),
@@ -212,7 +213,8 @@ console.log(JSON.stringify({
 }));""")
     assert got["a"] == ["chit", "niá", "saⁿ", "siuⁿ", "kùi", "--ah", "kám", "ē", "tàng", "khah", "sio̍k", "--leh"]
     assert got["b"] == ["góa", "ū", "ê", "gín", "á"]
-    assert got["c"] == [None, None, "hó"]                    # doesn't line up: left to the app
+    assert got["c"] == [None, None, None, "hó"]              # doesn't line up: left to the app
+    assert got["d"] == ["i", "kin", "nî", "hòe", "kóng"]
     assert got["audio"] == "h:--ah"
     assert all(got["yes"]) and not any(got["no"])
     assert got["own"] == ["m̄", "teh", "--leh", "chit", "che", None]

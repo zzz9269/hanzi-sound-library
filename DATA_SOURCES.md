@@ -48,7 +48,9 @@ them. Every definition block in an entry names the source it came from.
 Services the app calls at run time, for display only (nothing is stored in the
 dataset): MyMemory (machine translation on the Translate page,
 <https://mymemory.translated.net>), Wiktionary, JapanDict, koreanhanja.app, the Nôm Foundation lookup,
-ithuan.tw (Taiwanese TTS), mogher.com (Teochew recordings), Lohankha, and
+ithuan.tw (Taiwanese TTS), mogher.com (Teochew recordings), Lohankha
+(Taiwanese Hokkien translation, <https://translate.lohankha.tw>, used on the
+Translate page with its team's written permission), and
 Google Cloud Text-to-Speech / Translation (needs your own key).
 
 If you are a rights holder and something here should be credited differently
