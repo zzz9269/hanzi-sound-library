@@ -148,28 +148,69 @@ const LOCAL = [
 ];
 export const localYue = (yue, zh) => LOCAL.reduce((t, [has, re, by]) => has.test(zh) ? t.replace(re, by) : t, yue);
 
-/** Languages that go by way of Mandarin. Cantonese does, both ways: straight
- *  from English 7 of 26 everyday sentences were wrong ("He stood me up" made
- *  him help me to my feet), by way of Mandarin none (2026-12-27). */
-const byMandarin = (from, to) => from !== "zh" && to !== "zh" && (from === "yue" || to === "yue"
-  || (from === "nan" || to === "nan") && !RELAY.langs.includes(from === "nan" ? to : from));
+/** Whether a corrected ``draft`` can stand in for it: one line of Chinese about
+ *  as long, with no other script and no number that wasn't ``given``. */
+export function soundFix(t, draft, given) {
+  const n = Array.from(t).length, m = Array.from(draft).length;
+  const strays = t.match(/\p{Script=Latin}+|[\p{Script=Hiragana}\p{Script=Katakana}]+|\p{Script=Hangul}+|\d+/gu) || [];
+  return HAN.test(t) && !["\n", ":", "："].some((c) => t.includes(c) && !given.includes(c)) && n <= m * 1.6 + 4 && n >= m * 0.5 - 2
+    && strays.every((w) => given.toLowerCase().includes(w.toLowerCase()));
+}
+const fixed = new Map();
+/** Machine translations into or from Cantonese, best one last, put right by a
+ *  language model behind the relay. When it has no usable answer the best one
+ *  stands: the model is a bonus with a daily limit. */
+function polish(q, from, to, drafts) {
+  const draft = drafts.at(-1), key = `${from}|${to}|${q}|${drafts.join("|")}`;
+  if (!RELAY.url || !HAN.test(draft)) return draft;
+  if (!fixed.has(key)) fixed.set(key, (async () => {
+    try {
+      const r = await fetch(RELAY.url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ q, from, to, drafts }), referrerPolicy: "no-referrer", credentials: "omit", signal: AbortSignal.timeout?.(POLISH_MS) });
+      const t = r.ok ? ((await r.json()).text || "").trim() : "";
+      if (soundFix(t, draft, [q, ...drafts].join(" "))) return t;
+    } catch { /* offline, too slow or used up */ }
+    fixed.delete(key);
+    return draft;
+  })());
+  return fixed.get(key);
+}
+const POLISH_MS = 8000;                 // it takes 1 to 2 seconds, seldom 6
 
-/** ``text`` in another language, line by line. */
-export async function translate(text, from, to, { simplified = false } = {}) {
-  if (from === to) return text;
-  if (byMandarin(from, to)) return translate(await translate(text, from, "zh"), "zh", to);
-  const relay = from === "nan" || to === "nan";
-  const src = from === "zh" && simplified ? "zh-CN" : relay ? from : lang(from).code, pair = `${src}|${lang(to).code}`;
-  const tailo = [];
-  const one = relay ? async (c) => { const j = await askRelay(c, src.toLowerCase(), to); tailo.push(j.tailo || ""); return j.text; } : (c) => ask(c, pair);
-  const glue = to === "zh" || to === "yue" || to === "nan" || to === "ja" ? "" : " ";
-  const lines = [];
+/** ``text`` line by line, in pieces the translator takes. */
+async function pieces(text, to, one) {
+  const glue = to === "zh" || to === "yue" || to === "nan" || to === "ja" ? "" : " ", lines = [];
   for (const line of text.split("\n")) {
     const got = [];
     for (const c of chunks(line)) got.push(/[\p{L}\p{N}]/u.test(c) ? await one(c) : c);
     lines.push(got.join(glue));
   }
-  const out = lines.join("\n");
+  return lines.join("\n");
+}
+
+/** ``text`` in another language.
+ *
+ *  Cantonese goes by way of Mandarin, both ways: straight from English 7 of 26
+ *  everyday sentences were wrong ("He stood me up" made him help me to my
+ *  feet), by way of Mandarin none (2026-12-27). The straight one often has the
+ *  more local words, though (打返畀你), so the language model sees both. */
+export async function translate(text, from, to, { simplified = false } = {}) {
+  if (from === to) return text;
+  const opt = { simplified }, relay = from === "nan" || to === "nan";
+  if (from === "yue" && to !== "zh" || to === "yue" && from === "nan" || relay && !RELAY.langs.includes(from === "nan" ? to : from))
+    return translate(await translate(text, from, "zh", opt), "zh", to);
+  if (to === "yue") return pieces(text, to, async (c) => {
+    const straight = from === "zh" ? "" : ask(c, `${lang(from).code}|yue`).catch(() => "");
+    const zh = from === "zh" ? c : await translate(c, from, "zh");
+    const yue = localYue(await pieces(zh, to, (z) => ask(z, `${from === "zh" && simplified ? "zh-CN" : "zh-TW"}|yue`)), zh);
+    return localYue(await polish(c, from, to, [...new Set([await straight, yue])].filter(Boolean)), zh);
+  });
+  const src = from === "zh" && simplified ? "zh-CN" : relay ? from : lang(from).code;
+  if (!relay) return pieces(text, to, async (c) => {
+    const t = await ask(c, `${src}|${lang(to).code}`);
+    return from === "yue" ? polish(c, from, to, [t]) : t;
+  });
+  const tailo = [];
+  const out = await pieces(text, to, async (c) => { const j = await askRelay(c, src.toLowerCase(), to); tailo.push(j.tailo || ""); return j.text; });
   if (to === "nan") said.set(out, tailo.join(" . "));
-  return to === "yue" ? localYue(out, text) : out;
+  return out;
 }

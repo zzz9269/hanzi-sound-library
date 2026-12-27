@@ -292,9 +292,10 @@ def test_cantonese_goes_by_way_of_mandarin():
     got = node("""
 import { pathToFileURL } from "node:url";
 const T = await import(pathToFileURL("web/js/translate.js"));
-const sent = [], SAY = { "en|zh-TW": "他放我鴿子。", "zh-TW|yue": "佢放我鴿子。", "yue|zh-TW": "我沒空。", "zh-TW|en": "I'm busy.", "zh-TW|ko": "KO" };
-let down = false;
-globalThis.fetch = async (u) => {
+const sent = [], SAY = { "en|zh-TW": "他放我鴿子。", "zh-TW|yue": "佢放我鴿子。", "yue|zh-TW": "我沒空。", "zh-TW|en": "I'm busy.", "zh-TW|ko": "KO", "en|yue": "佢令我企起身。" };
+let down = false, asked = [], ai = () => ({ status: 503 });
+globalThis.fetch = async (u, o = {}) => {
+  if (u === T.RELAY.url) { const b = JSON.parse(o.body); asked.push(b); const a = ai(b); return Response.json({ text: a.text }, { status: a.status || 200 }); }
   const p = new URL(u).searchParams, pair = p.get("langpair"); sent.push(pair);
   if (down) return Response.json({ responseStatus: 500, matches: [] });
   return Response.json({ responseStatus: 200, matches: [{ "created-by": "MT!", translation: SAY[pair] || pair }] });
@@ -307,14 +308,51 @@ const out = {
 };
 down = true; out.lost = await T.translate("x y", "en", "ko").catch(() => "none"); down = false; out.back = await T.translate("x y", "en", "ko");
 out.local = [["我只係開玩笑嘅", "我只是開玩笑的"], ["呢度真係好擠", "这里真的好挤"], ["我受唔到呢種天氣", "我受不了這種天氣"], ["佢受唔到保護", "他得不到保護"], ["佢養鴿子", "他養鴿子"]].map(([y, z]) => T.localYue(y, z));
+asked = []; ai = (b) => ({ text: b.to === "yue" ? "佢放我飛機呀。" : "我沒有空。" });
+out.fixed = await run(() => Promise.all([T.translate("He stood me up.", "en", "yue"), T.translate("我唔得閒。", "yue", "zh"), T.translate("我唔得閒。", "yue", "en")]));
+out.asked = asked.map((b) => [b.q, b.from, b.to, b.drafts]);
+SAY["en|zh-TW"] = "這裡好擠。"; SAY["zh-TW|yue"] = "呢度好擠。"; ai = () => ({ text: "呢度好擠呀。" }); out.crowd = await T.translate("It is crowded here.", "en", "yue");
+SAY["en|zh-TW"] = "他放我鴿子。"; SAY["zh-TW|yue"] = "佢放我鴿子。";
+ai = () => ({ text: "A: 佢放我飛機。\\n(natural)" }); out.odd = await T.translate("He stood  me up.", "en", "yue");
+ai = () => { throw new TypeError("offline"); }; out.off = await T.translate("He stood   me up.", "en", "yue");
+out.sound = [["佢放我飛機。", "佢放我鴿子。", "He stood me up."], ["我3點去", "我三點去", "I go at 3"], ["我4點去", "我三點去", "I go at 3"], ["Sorry, I can't.", "唔可以", "No"],
+  ["この", "呢個", "this"], ["以下係翻譯：好", "好", "ok"], ["好".repeat(40), "好好好", "good"], ["我用iPhone", "我用iphone", "I use an iPhone"]].map((a) => T.soundFix(...a));
 console.log(JSON.stringify(out));""")
     said, sent = got["into"]
     assert said[:2] == ["他放我鴿子。", "佢放我飛機。"]            # and said as in Hong Kong
-    assert sent == ["en|ja", "en|zh-TW", "zh-TW|yue"]        # the Mandarin is asked for once
+    assert sent == ["en|ja", "en|yue", "en|zh-TW", "zh-TW|yue"]  # the Mandarin is asked for once
     assert got["from"] == [["I'm busy.", "KO"], ["yue|zh-TW", "zh-TW|en", "zh-TW|ko"]]
     assert got["straight"][1] == ["zh-TW|yue"]
     assert got["lost"] == "none" and got["back"] == "en|ko"  # a failure isn't remembered
     assert got["local"] == ["我只係講笑嘅", "呢度真係好迫", "我頂唔順呢種天氣", "佢受唔到保護", "佢養鴿子"]
+    # the drafts are put right by a language model behind the relay, where it can
+    assert got["fixed"][0] == ["佢放我飛機呀。", "我沒有空。", "I'm busy."]
+    assert sorted(got["asked"]) == [["He stood me up.", "en", "yue", ["佢令我企起身。", "佢放我飛機。"]], ["我唔得閒。", "yue", "zh", ["我沒空。"]]]
+    assert got["crowd"] == "呢度好迫呀。"                    # not the model's Mandarin word
+    assert got["odd"] == got["off"] == "佢放我飛機。"          # and the draft stands where it can't
+    assert got["sound"] == [True, True, False, False, False, False, False, True]
+
+
+@needs_node
+def test_relay_puts_cantonese_right():
+    got = node(RELAY + """
+const runs = [], AI = { run: async (m, o) => { runs.push([m, o]); return { choices: [{ message: { content: " 我只係講笑啫。 " } }] }; } };
+const L = { ENGINE: "lohankha", AI }, ok = { q: "I'm just kidding.", from: "en", to: "yue", drafts: ["我只係開玩笑嘅。"] };
+const out = { fine: await ask(ok, L), back: await ask({ q: "佢放我飛機。", from: "yue", to: "zh", drafts: ["x"] }, L), off: await ask(ok), site: await ask(ok, L, "https://elsewhere.test"),
+  bad: [] };
+for (const x of [{ to: "ko" }, { to: "constructor" }, { from: "toString" }, { from: "yue" }, { drafts: [] }, { drafts: "x" }, { drafts: ["a", "b", "c"] }, { drafts: [5] }, { drafts: ["x".repeat(501)] }, { q: "x".repeat(501) }]) out.bad.push((await ask({ ...ok, ...x }, L, HOME, "POST", "3"))[0]);
+out.runs = runs.length; out.model = runs[0][0]; out.roles = runs[0][1].messages.map((m) => m.role); out.user = runs[0][1].messages[1].content;
+const many = []; for (let i = 0; i < 21; i++) many.push((await ask(ok, L, HOME, "POST", "busy"))[0]);
+out.many = many.at(-1); out.sent = sent.length;
+out.broken = await ask(ok, { ENGINE: "lohankha", AI: { run: async () => { throw new Error("I'm just kidding. daily allowance"); } } });
+out.empty = (await ask(ok, { ENGINE: "lohankha", AI: { run: async () => ({ choices: [{ message: { content: null } }] }) } }))[0];
+console.log(JSON.stringify(out));""")
+    assert got["fine"][0] == 200 and got["fine"][2] == {"text": "我只係講笑啫。"} and got["back"][0] == 200
+    assert (got["off"][0], got["site"][0]) == (503, 403) and got["bad"] == [400] * 10
+    assert got["runs"] == 2 and got["model"] == "@cf/openai/gpt-oss-120b" and got["roles"] == ["system", "user"]
+    assert got["user"] == "English: I'm just kidding.\nDraft A: 我只係開玩笑嘅。"
+    assert got["many"] == 429 and got["sent"] == 0           # none of it goes to Lohankha
+    assert got["broken"][2] == {"error": "failed"} and got["empty"] == 502
 
 
 @needs_node
