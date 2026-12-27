@@ -5,6 +5,8 @@ import * as T from "./tree.js";
 import * as C from "./compare.js";
 import * as N from "./notation.js";
 import * as X from "./dict.js";
+import * as M from "./mixed.js";
+import * as Tr from "./translate.js";
 import { jaCells, mayHaveNames, splitWords } from "./ja.js";
 import { minEvidence, southernMinEvidence, oldHokkienSource, oldFuzhouSource } from "./refs.js";
 
@@ -982,11 +984,12 @@ async function searchView(q) {
 }
 
 // ------------------------------------------------------------ bottom sheet --
-async function peek(ch, pos = null) {
+async function peek(ch, pos = null, orElse = null) {
   const sheet = $("#sheet"), bd = $("#sheet-backdrop");
   sheet.innerHTML = `<div class="grab"></div><div class="loading"><span class="spinner"></span></div>`;
   sheet.hidden = bd.hidden = false;
   const e = await D.entry(ch);
+  if (!e && orElse) return orElse();       // a chữ Nôm with no page: its word
   if (!e) { sheet.innerHTML = `<div class="grab"></div><div class="empty">No data for ${esc(ch)}</div>`; return; }
   const ids = ["Mandarin", "Cantonese", "Hokkien", "Teochew", "Hakka", "Wu", "Korean (Hangul)", "Vietnamese", "Japanese"];
   const rows = ids.map((id) => {
@@ -1022,8 +1025,11 @@ document.addEventListener("click", (ev) => {
   const r = ev.target.closest("button.ruby[data-ch], button.wk[data-ch]");
   if (!r) return;
   const cell = r.closest(".ruby");
+  // a page can show several readings at once (Translate): the one tapped
+  for (let n = r; n; n = n.parentElement) if (n.reader) { readerCtx = n.reader; break; }
+  const mx = cell.dataset.mw != null && r.closest(".tr-text")?.mx;
   if (r.closest(".recite, .recite-chars") && !cell.classList.contains("peek")) { cell.classList.add("peek"); return; }
-  peek(r.dataset.ch, readerCtx?.out?.contains(r) ? r.dataset.pos : null);
+  peek(r.dataset.ch, readerCtx?.out?.contains(r) ? r.dataset.pos : null, mx && (() => mixedSheet(mx, +cell.dataset.mw)));
 });
 
 // ------------------------------------------------------------------ reader --
@@ -1035,18 +1041,18 @@ function langSelect(id, value) {
     `<option value="${esc(l)}" ${l === value ? "selected" : ""}>${esc(langName(l))}${COL(l)?.audio || ["Hokkien", "Teochew"].includes(l) ? "  🔊" : ""}</option>`).join("")}</select>`;
 }
 
-async function renderReading(text, lang, out, { big = false, literary = false } = {}) {
+async function renderReading(text, lang, out, { big = false, literary = false, wrap = false } = {}) {
   const sentences = (text.match(SENT_RE) || []).map((s) => s.trim()).filter(Boolean);
   const all = [...new Set(D.chars(text).filter(D.isHan))];
   out.innerHTML = `<div class="loading"><span class="spinner"></span>Reading ${all.length} characters…</div>`;
   const ents = await D.entries(all);
   const E = Object.fromEntries(all.map((c, i) => [c, ents[i]]));
   const names = lang === "Japanese On" && mayHaveNames(D.chars(text.trim())) ? await D.jaNames(all, ents).catch(() => null) : null;
-  const ctx = readerCtx = { lang, overrides: new Map(), E, literary, out };
+  const ctx = readerCtx = out.reader = { lang, overrides: new Map(), E, literary, out };
   const sentenceHTML = (s, si) => {
     const list = D.chars(s);
     const cells = perChar(list, list.map((c) => E[c] || null), lang, { literary, overrides: ctx.overrides, base: `${si}:`, names });
-    return `<div class="sentence"><div class="${big ? "big-ruby" : ""}">${rubyLine(cells, { clauses: big })}</div><div>${lineAudio(lang, cells, s)}</div></div>`;
+    return `<div class="sentence"><div class="${big ? "big-ruby" : ""}">${rubyLine(cells, { clauses: big && !wrap })}</div><div>${lineAudio(lang, cells, s)}</div></div>`;
   };
   const note = lang === SG ? `<div class="sentence min">${sgNote([{ r: { s: "g" } }])}</div>` : !MIN_LANGS.has(lang) ? ""
     : `<div class="sentence min">${literary
@@ -1059,7 +1065,7 @@ async function renderReading(text, lang, out, { big = false, literary = false } 
   out.innerHTML = note + sentences.slice(0, BATCH).map(sentenceHTML).join("");
   for (let i = BATCH; i < sentences.length; i += BATCH) {
     await new Promise((r) => setTimeout(r, 0));
-    if (readerCtx !== ctx) return;                    // a newer reading replaced this one
+    if (out.reader !== ctx) return;                   // a newer reading replaced this one
     out.insertAdjacentHTML("beforeend", sentences.slice(i, i + BATCH).map((s, j) => sentenceHTML(s, i + j)).join(""));
   }
 }
@@ -1112,6 +1118,239 @@ async function readView(fromUrl = "") {
     if (s) { ta.value = s.text; go(); }
   });
   go();
+}
+
+// --------------------------------------------------------------- translate --
+// Any of six languages into any other. Korean comes out in mixed script, its
+// words from Chinese in hanja, and Vietnamese in Hán tự and chữ Nôm, with the
+// hangul or quốc ngữ above (mixed.js); Mandarin, Cantonese and Japanese with
+// their readings, as on the Read page.
+const MIXED = { ko: M.mixKorean, vi: M.mixVietnamese };
+const PLAIN = { ko: "hangul", vi: "quốc ngữ" };
+let trSeq = 0;
+
+// Whether this device has a font with the character. Many chữ Nôm are in
+// Unicode's later blocks, which phones often lack: they would show as boxes.
+const shown = new Map();
+let glyphOf = null;
+async function checkGlyphs(chars) {
+  const late = [...new Set(chars)].filter((c) => !shown.has(c) && (c.length > 1 || (c >= "㐀" && c <= "䶿")));
+  if (!late.length) return;
+  await document.fonts?.load?.('24px "Noto Serif TC"', late.join("")).catch(() => {});
+  if (!glyphOf) {
+    const cv = Object.assign(document.createElement("canvas"), { width: 32, height: 32 }), g = cv.getContext("2d", { willReadFrequently: true });
+    const font = `24px ${getComputedStyle(document.documentElement).getPropertyValue("--font-han") || "serif"}`;
+    glyphOf = (c) => {
+      g.clearRect(0, 0, 32, 32); g.font = font; g.textBaseline = "top"; g.fillText(c, 2, 2);
+      return g.getImageData(0, 0, 32, 32).data.filter((_, i) => i % 4 === 3).join();
+    };
+  }
+  const none = new Set(["\u{3fff0}", "\u{2fff0}"].map(glyphOf));       // nothing is encoded there
+  for (const c of late) shown.set(c, !none.has(glyphOf(c)));
+}
+const canShow = (form) => D.chars(form).every((c) => shown.get(c) !== false);
+
+/** A mixed-script text: words from mixed.js, each with its reading above. */
+function mixedHTML(ps, id) {
+  const lines = [[[]]];
+  const group = () => lines[lines.length - 1], put = (h) => group()[group().length - 1].push(h);
+  const plain = (t) => `<span class="ruby punct"><span class="rt">&nbsp;</span><span class="rb">${esc(t)}</span></span>`;
+  ps.forEach((p, i) => {
+    if (/[^\p{L}]/u.test(p.t) && !p.form && !p.options && !p.base) {
+      for (const bit of p.t.split(/(\n|\s+)/)) {
+        if (bit === "\n") lines.push([[]]);
+        else if (/^\s+$/.test(bit)) { if (group()[group().length - 1].length) group().push([]); }
+        else if (bit) put(plain(bit));
+      }
+      return;
+    }
+    put(mixedCell(p, i, id, plain));
+  });
+  return lines.map((l) => l.filter((g) => g.length)).filter((l) => l.length)
+    .map((l) => `<div class="ruby-line mx">${l.map((g) => `<span class="rg">${g.join("")}</span>`).join("")}</div>`).join("");
+}
+function mixedCell(p, i, id, plain) {
+  if (!p.form || !canShow(p.form)) {
+    if (p.open) return `<button class="ruby mx-open" data-mx="${i}" title="More than one word is said this way: tap to choose"><span class="rt">?</span><span class="rb">${esc(p.t)}</span></button>`;
+    if (!p.base && !p.options && !p.form) return plain(p.t);
+    return `<button class="ruby mx-plain" data-mx="${i}"><span class="rt">&nbsp;</span><span class="rb">${esc(p.t)}</span></button>`;
+  }
+  const n = id === "ko" ? p.form.length : p.t.length;
+  return `<span class="ruby word${p.guess ? " mx-guess" : ""}" data-mw="${i}"><button class="rt" data-mx="${i}"${p.guess ? ` title="A guess among several: tap to choose"` : ""}>${esc(p.t.slice(0, n))}</button><span class="rb">${D.chars(p.form).map((c) =>
+    D.isHan(c) ? `<button class="wk" data-ch="${esc(c)}">${esc(c)}</button>` : esc(c)).join("")}</span></span>${p.t.length > n ? plain(p.t.slice(n)) : ""}`;
+}
+/** The mixed text as plain characters, for copying. */
+const mixedText = (ps, id) => ps.map((p) => (id === "ko" ? p.form + p.t.slice(p.form.length) : p.form || p.t)).join("")
+  .replace(/(?<=\p{Script=Han}) +(?=\p{Script=Han})/gu, id === "vi" ? "" : "$&");
+
+function mixedNote(ps, id) {
+  const has = (k) => ps.some((p) => p[k]);
+  const boxes = ps.filter((p) => p.form && !canShow(p.form)).length;
+  return `<p class="min-note">${[
+    id === "ko" ? "Words from Chinese are in hanja, with the hangul above. Native Korean words have none."
+      : "Chữ Nôm never had one standard spelling: each word has the best-known one recorded. Words in the Latin alphabet have none recorded here.",
+    "Tap a character for its sounds, or the reading above it for the word.",
+    has("open") ? `<b>?</b> More than one word is said this way: tap to choose.` : "",
+    has("guess") ? `<span class="poly-key">Dotted</span> words are a guess among several.` : "",
+    boxes ? `This device has no font for the characters of ${boxes} word${boxes > 1 ? "s" : ""}, so ${boxes > 1 ? "they are" : "it is"} in quốc ngữ. Tap ${boxes > 1 ? "one" : "it"} for the character.` : "",
+  ].filter(Boolean).join(" ")}</p>`;
+}
+
+async function drawMixed(ctx) {
+  await checkGlyphs(ctx.ps.flatMap((p) => [p.form, ...(p.options || []).map((o) => o.form)]).join(""));
+  ctx.out.mx = ctx;
+  ctx.out.innerHTML = `<div class="big-ruby">${mixedHTML(ctx.ps, ctx.id)}</div>${mixedNote(ctx.ps, ctx.id)}`;
+}
+document.addEventListener("click", (ev) => {
+  const b = ev.target.closest("[data-mx]"), ctx = b?.closest(".tr-text")?.mx;
+  if (ctx) mixedSheet(ctx, +b.dataset.mx).catch(() => closeSheet());
+});
+
+/** The dictionary's entry for exactly this word. */
+async function exactEntry(word, lang) {
+  if (!(await dictReady()) || !X.meta()?.langs?.[lang]) return null;
+  const refs = await X.search(word, { limit: 80, langs: [lang] }), sums = await X.summaries(refs), k = word.toLowerCase();
+  const i = sums.findIndex((s) => s && s[0].toLowerCase() === k);
+  return i < 0 ? null : X.entry(refs[i]);
+}
+/** The sheet of one word: its meaning, and the other words said the same. */
+async function mixedSheet(ctx, i) {
+  const p = ctx.ps[i], sheet = $("#sheet"), opts = p.options || [];
+  sheet.innerHTML = `<div class="grab"></div><div class="loading"><span class="spinner"></span></div>`;
+  sheet.hidden = $("#sheet-backdrop").hidden = false;
+  const baseOf = (o) => o.base || p.base || p.t;
+  const bases = [...new Set([baseOf(p), ...opts.map(baseOf)])];
+  const E = Object.fromEntries(await Promise.all(bases.map(async (w) => [w, await exactEntry(w, ctx.id).catch(() => null)])));
+  const gloss = (o) => {
+    const all = E[baseOf(o)]?.d || [], ds = [...all.filter((d) => d.src === "KRDict"), ...all.filter((d) => d.src !== "KRDict")];
+    let own = ds.filter((d) => (o.form ? (d.a || []).some(([f]) => f.startsWith(o.form)) : !d.a?.length));
+    if (!own.length && !opts.length) own = ds;
+    return [...new Set(own.map((d) => d.s?.[0]?.g).filter(Boolean))].slice(0, 2).join("; ") || (o.means || "").split("|")[0].trim().split(" ").slice(0, 5).join(", ");
+  };
+  const e = E[baseOf(p)], word = p.form && canShow(p.form) ? p.form : p.t;
+  const code = (s) => D.chars(s).map((c) => `U+${c.codePointAt(0).toString(16).toUpperCase()}`).join(" ");
+  const noFont = p.form && !canShow(p.form) ? `<p class="min-note">Written ${esc(code(p.form))} in chữ Nôm, which this device has no font for.</p>` : "";
+  const choices = opts.length ? [...opts, ...(opts.some((o) => !o.form) ? [] : [{ form: "", none: true }])] : [];
+  const isOn = (o) => !p.open && (o.form || "") === p.form;
+  const tts = Tr.lang(ctx.id).tts;
+  sheet.innerHTML = `<div class="grab"></div>
+    <div class="peek-head mx-head"><span class="g">${esc(word)}</span><div><div class="mx-base">${esc(p.form ? baseOf(p) : "")}</div>
+      <div style="font-size:15px;color:var(--ink-2)">${esc(p.open ? "Which word is it here?" : gloss(p))}</div>
+      <div class="row-flex" style="margin-top:10px">${ttsBtn(baseOf(p), tts, { label: `Play ${baseOf(p)}` })}${e ? `<a class="btn" href="#/w/${e.ref}">Open in the Dictionary</a>` : ""}</div></div></div>
+    ${choices.length ? `<div class="mx-opts" role="group" aria-label="Words said this way">${choices.map((o, k) =>
+      `<button class="mx-opt${isOn(o) ? " on" : ""}" data-k="${k}"><b class="han">${esc(!o.form ? p.t : canShow(o.form) ? o.form : code(o.form))}</b><span>${o.none ? `Leave in ${PLAIN[ctx.id]}` : esc(gloss(o))}${!o.form && !o.none ? ` <i>(${PLAIN[ctx.id]})</i>` : ""}</span></button>`).join("")}</div>` : ""}
+    ${noFont}${p.form ? `<div class="chips">${[...new Set(D.chars(p.form).filter((c) => D.isHan(c) && canShow(c)))].map((c) => `<a class="char-chip" href="#/c/${enc(c)}">${esc(c)}</a>`).join("")}</div>` : ""}`;
+  sheet.querySelectorAll("[data-k]").forEach((b) => b.addEventListener("click", () => {
+    const o = choices[+b.dataset.k];
+    Object.assign(p, { form: o.form, base: o.base || p.base, open: false, guess: false });
+    closeSheet(); drawMixed(ctx);
+  }));
+}
+
+/** What the languages known for this text say, to tell apart words that sound
+ *  the same: English words, and hanzi with their standard forms (駅 → 驛). */
+async function trHints(got) {
+  const cs = [...new Set(D.chars([got.zh, got.yue, got.ja].filter(Boolean).join("")).filter(D.isHan))];
+  const ents = await D.entries(cs);
+  return M.hints({ en: got.en || "", han: cs.flatMap((c, i) => [c, D.toTrad(c), D.wordForm(c, ents[i])]).join("") });
+}
+
+async function translateView(arg = "") {
+  document.title = "Translate · 漢字音庫";
+  const [, f = "", t = "", given = ""] = /^([a-z]+)-([a-z]+)(?:\/([\s\S]*))?$/.exec(arg) || [];
+  const ok = (id) => !!Tr.lang(id);
+  const st = { from: ok(f) ? f : "auto", to: ok(t) || t === "all" ? t : settings.trTo || "ko" };
+  view.innerHTML = `<div class="fade-in">
+    <h1 class="page-title">Translate <span class="han muted" style="font-size:20px">翻譯</span></h1>
+    <p class="page-sub">Korean comes out with its hanja, Vietnamese in Hán tự and chữ Nôm, and you can tap any character.</p>
+    <form class="card pad tr-form" id="tr-form">
+      <textarea class="input" id="tr-text" maxlength="${Tr.MAX_CHARS}" aria-label="Text to translate" placeholder="Type in English, 中文, 廣東話, 日本語, 한국어 or Tiếng Việt">${esc(given || D.store.get("trDraft", ""))}</textarea>
+      <div class="tr-field"><span>To</span><div class="chips" role="group" aria-label="Translate to">${[...Tr.LANGS, { id: "all", name: "All" }].map((l) =>
+        `<button type="button" class="chip-btn tr-to${l.id === st.to ? " on" : ""}" data-to="${l.id}" aria-pressed="${l.id === st.to}">${esc(l.name)}</button>`).join("")}</div></div>
+      <div class="tr-row"><label class="tr-field"><span>From</span><select class="select" id="tr-from"><option value="auto">Detect language</option>${Tr.LANGS.map((l) =>
+        `<option value="${l.id}"${l.id === st.from ? " selected" : ""}>${esc(l.name)}</option>`).join("")}</select></label>
+        <button class="btn primary" type="submit">Translate</button></div>
+      <p class="min-note">Your text is sent to MyMemory, an online translation service that may keep it. Don't enter anything private.</p>
+    </form>
+    <div id="tr-out"></div>
+    ${footer()}
+  </div>`;
+  const ta = $("#tr-text"), out = $("#tr-out");
+  const go = async () => {
+    const text = ta.value.trim(), seq = ++trSeq;
+    D.store.set("trDraft", ta.value);
+    settings.trTo = st.to; saveSettings();
+    history.replaceState(null, "", text ? `#/translate/${st.from}-${st.to}/${enc(text)}` : "#/translate");
+    if (!text) { out.innerHTML = ""; return; }
+    const done = runTranslate(text, st.from === "auto" ? Tr.detect(text) : st.from, st.to, out, () => seq === trSeq && out.isConnected);
+    // on a phone the answer would start below the screen
+    if (innerWidth < 760) { ta.blur(); out.scrollIntoView({ block: "start", behavior: "smooth" }); }
+    await done;
+  };
+  $("#tr-form").addEventListener("submit", (ev) => { ev.preventDefault(); go(); });
+  ta.addEventListener("keydown", (ev) => { if (ev.key === "Enter" && !ev.shiftKey && !ev.isComposing && matchMedia("(pointer: fine)").matches) { ev.preventDefault(); go(); } });
+  $("#tr-from").addEventListener("change", (ev) => { st.from = ev.target.value; });
+  $$("[data-to]").forEach((b) => b.addEventListener("click", () => {
+    st.to = b.dataset.to;
+    $$("[data-to]").forEach((x) => { x.classList.toggle("on", x === b); x.setAttribute("aria-pressed", x === b); });
+    if (ta.value.trim()) go();
+  }));
+  if (given) go();
+}
+
+async function runTranslate(text, from, to, out, live) {
+  const src = Tr.lang(from), targets = Tr.LANGS.filter((l) => l.id !== from && (to === "all" || l.id === to));
+  const box = (l, title) => `<div class="lang-line" data-tr="${l.id}"><div class="head"><b>${esc(title || l.name)}</b><span class="native">${esc(l.native)}</span><span class="spacer"></span><span class="tr-tools row-flex"></span></div><div class="tr-text"><div class="loading"><span class="spinner"></span></div></div></div>`;
+  const same = !targets.length, own = from !== "en" || same;
+  out.innerHTML = (same ? `<p class="page-sub">That's already ${esc(src.name)}. Choose another language to translate it.</p>` : `<div class="card tr-card">${targets.map((l) => box(l)).join("")}</div>`)
+    + (own ? `<div class="card tr-card">${box(src, "Your text")}</div>` : "")
+    + (same ? "" : `<p class="min-note">Translated by machine (<a href="https://mymemory.translated.net/" target="_blank" rel="noopener">MyMemory</a>), so it can be wrong.</p>`);
+  const got = { [from]: text };
+  const at = (id) => out.querySelector(`[data-tr="${id}"]`);
+  const tools = (id, t, copy) => {
+    const el = at(id).querySelector(".tr-tools"), l = Tr.lang(id);
+    el.innerHTML = `${l.tts ? ttsBtn(t, l.tts, { label: `Play in ${l.name}` }) : ""}<button class="btn small tr-copy" type="button" aria-label="Copy the ${esc(l.name)}">${ICON.copy}</button>`;
+    el.querySelector(".tr-copy").onclick = async () => toast(await copyText(copy()) ? "Copied" : "This browser blocked copying. Select the text and copy it yourself.");
+  };
+  const draw = async (id) => {
+    const l = Tr.lang(id), el = at(id)?.querySelector(".tr-text"), t = got[id];
+    if (!el) return;
+    if (l.col) { await renderReading(t, l.col, el, { big: true, wrap: true }); }
+    else el.innerHTML = `<p class="tr-en">${esc(t)}</p>`;
+    tools(id, t, () => t);
+  };
+  const fail = (id, err) => {
+    at(id).querySelector(".tr-text").innerHTML = `<p class="tr-fail">${err instanceof Tr.Limit
+      ? "Today's free translations are used up for this internet connection (5,000 characters a day). They come back tomorrow."
+      : navigator.onLine === false || err instanceof TypeError ? "Couldn't reach the translation service. Check your connection and try again."
+        : "The translation service had no answer for this. Try again, or put it another way."}</p>`;
+  };
+  const opt = { simplified: from === "zh" && D.chars(text).some((c) => D.toTrad(c) !== c) };
+  if (own && !MIXED[from]) draw(from);
+  await Promise.all(targets.map(async (l) => {
+    try {
+      const t = await Tr.translate(text, from, l.id, opt);
+      if (!live()) return;
+      got[l.id] = t;
+      if (!MIXED[l.id]) await draw(l.id);
+    } catch (err) { if (live()) fail(l.id, err); }
+  }));
+  // hanja and Nôm last: the other languages tell apart words that sound the same
+  const mixed = Object.keys(MIXED).filter((id) => got[id] && at(id));
+  if (!mixed.length || !live()) return;
+  const tables = await Promise.all(mixed.map((id) => D.mixed(id)));
+  const read = (H) => mixed.map((id, k) => MIXED[id](got[id], tables[k], H));
+  let ps = read(await trHints(got));
+  if (!got.en && ps.some((x) => x.some((p) => p.open || p.guess))) {
+    got.en = await Tr.translate(text, from, "en", opt).catch(() => "");
+    if (got.en) ps = read(await trHints(got));
+  }
+  if (!live()) return;
+  await Promise.all(mixed.map(async (id, k) => {
+    const ctx = { id, ps: ps[k], out: at(id).querySelector(".tr-text") };
+    await drawMixed(ctx);
+    tools(id, got[id], () => mixedText(ctx.ps, id));
+  }));
 }
 
 // ------------------------------------------------------------------- poems --
@@ -1347,6 +1586,7 @@ function homeView() {
         <div class="daily-words" id="daily-w"></div>
       </div>
       <div class="tiles">
+        <a class="tile wide" href="#/translate"><span class="han">譯</span><b>Translate</b><span>Six languages, with Korean in hanja and Vietnamese in chữ Nôm</span></a>
         <a class="tile" href="#/read"><span class="han">讀</span><b>Read</b><span>Any text, with readings over every character</span></a>
         <a class="tile" href="#/poems"><span class="han">詩</span><b>Poems</b><span>Tang & Song poetry, recite mode</span></a>
         <a class="tile" href="#/s/water"><span class="han">英</span><b>Search English</b><span>Find characters by meaning</span></a>
@@ -1895,6 +2135,7 @@ async function route() {
     else if (kind === "s" && arg && D.chars(arg).some(D.isHan)) { location.replace(queryHash(arg)); return; }
     else if (kind === "s" && arg) { setTab("home"); qbox.value = arg; await searchView(arg); }
     else if (kind === "read") { setTab("read"); qbox.value = ""; await readView(arg); }
+    else if (kind === "translate") { setTab("translate"); qbox.value = ""; await translateView(arg); }
     else if (kind === "poems") { setTab("poems"); qbox.value = ""; await poemsView(arg); }
     else if (kind === "poem" && arg) { setTab("poems"); qbox.value = ""; await poemView(arg); }
     else if (kind === "tones") { setTab(""); qbox.value = ""; await tonesView(); }

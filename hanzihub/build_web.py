@@ -1573,6 +1573,9 @@ def build(out: Path = OUT, verbose=True):
         days.append([t if shards[f"{ord(t) >> 8:x}"].get(t) else c,
                      _first_t(e, "Mandarin"), _first_t(e, "Cantonese"), e.get("d", ""), words])
     _dump(out / "daily.json", {"days": days})
+    # hanja and chữ Nôm for the Translate page
+    from . import mixed_script
+    mixed_script.build(out)
     # the dictionary (data/dict/*.jsonl.gz from hanzihub.dictionary)
     from . import dict_web
     dict_web.export(out, verbose=verbose)
@@ -1592,8 +1595,9 @@ def build(out: Path = OUT, verbose=True):
             hd.update(rel.encode() + b)
             continue
         h.update(rel.encode() + b)
-        # phrases load on demand; the dictionary has its own download
-        if not rel.startswith("p/"):
+        # phrases load on demand, the dictionary has its own download, and
+        # translating needs a connection anyway
+        if not rel.startswith(("p/", "tr/")):
             offline.append(rel)
             size += len(b)
     columns_json = json.dumps(columns, ensure_ascii=False, sort_keys=True).encode()

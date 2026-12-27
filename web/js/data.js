@@ -174,6 +174,9 @@ export async function searchEnglish(q) {
 export const offlineUrls = () =>
   (META.offline || []).map((p) => new URL(`${BASE}${p}?v=${VER}`, location.href).href);
 
+/** Words with their hanja (ko) or Hán tự and chữ Nôm (vi), for mixed.js. */
+export const mixed = (lang) => getJSON(`tr/${lang}.json`);
+
 export const poems = () => getJSON("poems.json");
 export const passages = () => getJSON("passages.json");
 

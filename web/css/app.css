@@ -124,7 +124,7 @@ svg { width: 1em; height: 1em; fill: none; stroke: currentColor; stroke-width: 2
 /* bottom tab bar (phones) ---------------------------------------------------- */
 .tabbar {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 30;
-  display: grid; grid-template-columns: repeat(5, 1fr);
+  display: grid; grid-template-columns: repeat(6, 1fr);
   height: calc(var(--tab-h) + env(safe-area-inset-bottom));
   padding-bottom: env(safe-area-inset-bottom);
   background: color-mix(in srgb, var(--surface) 92%, transparent);
@@ -828,3 +828,41 @@ a.dx-t:hover { color: var(--accent); }
 /* Singaporean Hokkien readings not recorded for Singapore itself */
 .reading.unsure .t { color: var(--ink-2); font-style: italic; }
 .ruby .rt.unsure { color: var(--muted); font-style: italic; }
+
+/* translate ---------------------------------------------------------------- */
+.tr-form { display: grid; gap: 12px; }
+.tr-form textarea { min-height: 96px; }
+.tr-field { display: grid; gap: 6px; font-size: 13px; font-weight: 600; color: var(--muted); }
+.tr-row { display: flex; gap: 12px; align-items: end; justify-content: space-between; }
+.tr-row .tr-field { flex: 0 1 220px; }
+.tr-row .btn { justify-content: center; min-height: 42px; }
+.tr-to { font-family: var(--font-ui); font-size: 14px; }
+#tr-out { scroll-margin-top: 76px; }
+#tr-out > .page-sub { margin: 16px 0 0; }
+.tr-tools { flex-wrap: nowrap; }
+@media (max-width: 560px) { .tr-form { padding: 12px; } .tr-form .chips { gap: 6px; } .tr-to { padding: 6px 10px; } }
+.tr-card { margin-top: 16px; }
+.tr-card + .min-note, #tr-out > .min-note { margin-top: 12px; }
+.tr-text { display: grid; gap: 8px; min-width: 0; }
+.tr-text .sentence { padding: 0; border: 0; }
+.tr-en { margin: 0; font-size: 20px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.tr-fail { margin: 0; color: var(--muted); }
+.btn.small.tr-copy { padding: 6px 9px; min-height: 32px; }
+.ruby-line.mx { gap: 6px 10px; }
+.mx .rg { flex-wrap: wrap; max-width: 100%; }
+.mx .ruby.word { padding-inline: 3px; min-width: 0; box-shadow: none; }
+.mx .ruby.punct, .mx .mx-plain, .mx .mx-open { min-width: 0; padding-inline: 1px; }
+.mx button.rt { border: 0; background: none; padding: 0; cursor: pointer; }
+.mx button.rt:hover { text-decoration: underline; }
+.mx .ruby .rt { font-family: var(--font-ui); }
+.mx .ruby.punct .rb, .mx .mx-plain .rb { color: var(--ink); }
+.mx .mx-guess .rt { text-decoration: underline dotted; text-underline-offset: 3px; text-decoration-color: var(--muted); }
+.mx .mx-open .rb { text-decoration: underline dotted; text-underline-offset: 5px; text-decoration-color: var(--accent); }
+.mx-head .g { font-size: clamp(34px, 9vw, 52px); overflow-wrap: anywhere; }
+.mx-base { font-size: 18px; font-weight: 600; }
+.mx-opts { display: grid; gap: 6px; margin: 12px 0; }
+.mx-opt { display: flex; gap: 12px; align-items: baseline; text-align: left; padding: 10px 12px; min-height: 44px; cursor: pointer;
+  border: 1px solid var(--line-2); border-radius: 12px; background: var(--surface); color: var(--ink); font: 15px var(--font-ui); }
+.mx-opt b { font-size: 20px; flex: none; }
+.mx-opt span { color: var(--ink-2); min-width: 0; }
+.mx-opt.on { border-color: var(--accent); background: var(--accent-soft); }
