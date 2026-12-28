@@ -1,6 +1,7 @@
 // Machine translation for the Translate page, by MyMemory
 // (https://mymemory.translated.net): free, no key, at most 500 bytes a request
 // and 5,000 characters a day for each internet connection.
+import { inWords } from "./numbers.js";
 import { isTaiwanese } from "./taigi.js";
 const API = "https://api.mymemory.translated.net/get";
 const MAX_BYTES = 480;
@@ -216,7 +217,8 @@ async function pieces(text, to, one) {
  *  All of it comes correct but stiff, like a textbook, so the language model
  *  says it the way people talk (2026-12-28). ``raw`` leaves that out, for Mandarin on the way to another
  *  language. */
-export async function translate(text, from, to, { simplified = false, raw = false } = {}) {
+export const translate = async (text, from, to, opt) => inWords(text, await translateText(text, from, to, opt), to);
+async function translateText(text, from, to, { simplified = false, raw = false } = {}) {
   if (from === to) return text;
   const opt = { simplified }, relay = from === "nan" || to === "nan";
   if (from === "yue" && to !== "zh" || to === "yue" && from === "nan" || relay && !RELAY.langs.includes(from === "nan" ? to : from))

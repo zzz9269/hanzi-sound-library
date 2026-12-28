@@ -803,8 +803,8 @@ function lineAudio(colId, cells, text) {
   // Japanese: only when every kanji is in a word whose reading is known
   if (colId === "Japanese On")
     // (after a number the voice joins the two itself: 10分 じゅっぷん)
-    return han.length && han.every((c) => (c.word || c.alone) && !(c.word || c.alone).unclear)
-      ? ttsBtn(cells.map((c) => (c.word || c.alone && !c.alone.number ? c.r.t : c.ch)).join(""), "ja-JP", { label: "Play in Japanese" }) : "";
+    return (han.length || cells.some((c) => c.num)) && han.every((c) => (c.word || c.alone) && !(c.word || c.alone).unclear)
+      ? ttsBtn(cells.map((c) => (c.word && !c.num || c.alone && !c.alone.number ? c.r.t : c.ch)).join(""), "ja-JP", { label: "Play in Japanese" }) : "";
   if (MIN_LANGS.has(colId)) {
     // one syllable at a time, citation tone: no tone sandhi (see MIN_NOTE)
     const urls = han.map((c) => A.keyUrl(c.r?.a)).filter(Boolean);
@@ -1164,34 +1164,36 @@ const canShow = (form) => D.chars(form).every((c) => shown.get(c) !== false);
 
 /** A mixed-script text: words from mixed.js, each with its reading above. */
 function mixedHTML(ps, id) {
-  const lines = [[[]]], said = new Map();                      // Korean: each word's hangul, by group
+  const lines = [[[]]];
+  // Korean: how each syllable is said, by its place in the text
+  const said = id === "ko" ? ps.map((p) => p.t).join("").split(/(\s+)/).flatMap((w) => N.romanSyllables(w)) : [];
+  let place = 0;
+  const syl = (t, inner = [...t].map(esc)) => { const h = [...t].map((c, k) => (id === "ko" ? `<span class="sy"><span>${inner[k]}</span><i>${/[가-힣]/.test(c) ? esc(said[place + k]) : "&nbsp;"}</i></span>` : inner[k])).join(""); place += [...t].length; return h; };
   const group = () => lines[lines.length - 1], put = (h) => group()[group().length - 1].push(h);
-  const plain = (t) => `<span class="ruby punct"><span class="rt">&nbsp;</span><span class="rb">${esc(t)}</span></span>`;
-  const hear = (t) => { const g = group().at(-1); said.set(g, (said.get(g) || "") + t); };
+  const plain = (t) => `<span class="ruby punct"><span class="rt">&nbsp;</span><span class="rb">${syl(t)}</span></span>`;
   ps.forEach((p, i) => {
     if (/[^\p{L}]/u.test(p.t) && !p.form && !p.options && !p.base) {
       for (const bit of p.t.split(/(\n|\s+)/)) {
-        if (bit === "\n") lines.push([[]]);
-        else if (/^\s+$/.test(bit)) { if (group()[group().length - 1].length) group().push([]); }
-        else if (bit) { put(plain(bit)); hear(bit); }
+        if (bit === "\n") { place++; lines.push([[]]); }
+        else if (/^\s+$/.test(bit)) { place += bit.length; if (group()[group().length - 1].length) group().push([]); }
+        else if (bit) put(plain(bit));
       }
       return;
     }
-    put(mixedCell(p, i, id, plain)); hear(p.t);
+    put(mixedCell(p, i, id, plain, syl));
   });
-  const roman = (g) => id === "ko" && /[가-힣]/.test(said.get(g)) ? `<span class="mx-rom">${esc(N.romanWord(said.get(g)))}</span>` : "";
   return lines.map((l) => l.filter((g) => g.length)).filter((l) => l.length)
-    .map((l) => `<div class="ruby-line mx">${l.map((g) => `<span class="rg${id === "ko" ? " ko" : ""}"><span class="rg-w">${g.join("")}</span>${roman(g)}</span>`).join("")}</div>`).join("");
+    .map((l) => `<div class="ruby-line mx">${l.map((g) => `<span class="rg">${g.join("")}</span>`).join("")}</div>`).join("");
 }
-function mixedCell(p, i, id, plain) {
+function mixedCell(p, i, id, plain, syl) {
   if (!p.form || !canShow(p.form)) {
-    if (p.open) return `<button class="ruby mx-open" data-mx="${i}" title="More than one word is said this way: tap to choose"><span class="rt">?</span><span class="rb">${esc(p.t)}</span></button>`;
+    if (p.open) return `<button class="ruby mx-open" data-mx="${i}" title="More than one word is said this way: tap to choose"><span class="rt">?</span><span class="rb">${syl(p.t)}</span></button>`;
     if (!p.base && !p.options && !p.form) return plain(p.t);
-    return `<button class="ruby mx-plain" data-mx="${i}"><span class="rt">&nbsp;</span><span class="rb">${esc(p.t)}</span></button>`;
+    return `<button class="ruby mx-plain" data-mx="${i}"><span class="rt">&nbsp;</span><span class="rb">${syl(p.t)}</span></button>`;
   }
   const n = id === "ko" ? p.form.length : p.t.length;
-  return `<span class="ruby word${p.guess ? " mx-guess" : ""}" data-mw="${i}"><button class="rt" data-mx="${i}"${p.guess ? ` title="A guess among several: tap to choose"` : ""}>${esc(p.t.slice(0, n))}</button><span class="rb">${D.chars(p.form).map((c) =>
-    D.isHan(c) ? `<button class="wk" data-ch="${esc(c)}">${esc(c)}</button>` : esc(c)).join("")}</span></span>${p.t.length > n ? plain(p.t.slice(n)) : ""}`;
+  const form = D.chars(p.form).map((c) => (D.isHan(c) ? `<button class="wk" data-ch="${esc(c)}">${esc(c)}</button>` : esc(c)));
+  return `<span class="ruby word${p.guess ? " mx-guess" : ""}" data-mw="${i}"><button class="rt" data-mx="${i}"${p.guess ? ` title="A guess among several: tap to choose"` : ""}>${esc(p.t.slice(0, n))}</button><span class="rb">${id === "ko" ? syl(p.t.slice(0, n), form) : form.join("")}</span></span>${p.t.length > n ? plain(p.t.slice(n)) : ""}`;
 }
 /** The mixed text as plain characters, for copying. */
 const mixedText = (ps, id) => ps.map((p) => (id === "ko" ? p.form + p.t.slice(p.form.length) : p.form || p.t)).join("")
@@ -1201,7 +1203,7 @@ function mixedNote(ps, id) {
   const has = (k) => ps.some((p) => p[k]);
   const boxes = ps.filter((p) => p.form && !canShow(p.form)).length;
   return `<p class="min-note">${[
-    id === "ko" ? "Words from Chinese are in hanja, with the hangul above. Native Korean words have none. Below each word is how it's said, in Revised Romanization."
+    id === "ko" ? "Words from Chinese are in hanja, with the hangul above. Native Korean words have none. Below each syllable is how it's said here, in Revised Romanization."
       : "Chữ Nôm never had one standard spelling: each word has the best-known one recorded. Words in the Latin alphabet have none recorded here.",
     "Tap a character for its sounds, or the reading above it for the word.",
     has("open") ? `<b>?</b> More than one word is said this way: tap to choose.` : "",

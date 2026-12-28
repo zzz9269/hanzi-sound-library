@@ -11,6 +11,7 @@
 import * as D from "./data.js";
 import { isKata } from "./notation.js";
 import { numberWord, readAlone } from "./ja-alone.js";
+import { kanjiValue, readNumber } from "./numbers.js";
 
 // ------------------------------------------------------- how verbs change --
 // "a>b": a, then whatever the list b allows. "=" ends on the 〜ます form
@@ -193,7 +194,8 @@ export const mayHaveNames = (list) => list.length <= JA_NAME_MAX || hasKana(list
  *  itself by what is around it (人 ひと, 3人 にん; ja-alone.js). A kanji in none
  *  of these shows its on'yomi and a kun'yomi: which applies isn't known. */
 export function jaCells(list, ents, { overrides = null, base = "", names = null } = {}) {
-  const n = list.length, kana = hasKana(list);
+  // 500, 300円, 三百人: just a number and what it counts is Japanese here too
+  const n = list.length, kana = hasKana(list) || /^([0-9０-９][0-9０-９,，.．]*|[一二三四五六七八九十百千万億]{2,})\p{Script=Han}{0,2}[。！？!?]?$/u.test(list.join(""));
   const spelled = (i, L) => {
     let out = [""];
     for (let k = i; k < i + L; k++) {
@@ -323,7 +325,25 @@ export function jaCells(list, ents, { overrides = null, base = "", names = null 
     const next = D.isHan(list[i + 1] || "") ? (at.has(i + 1) ? "word" : "loose") : "";
     return kana ? readAlone(spelled(i, 1), xs, p, q, { loose: unread, next, noun: !/^[ぁ-ゖ]/.test(q) || AFTER_NOUN.test(q), count: ents[i + 1]?.xs?.["#"] }) : null;
   };
+  // a number, in figures or kanji, and how it is read before what follows
+  const number = (i) => {
+    const text = list.slice(i, i + 24).join(""), run = (/^[0-9０-９]+([,，][0-9０-９]{3})*([.．][0-9０-９]+)?/.exec(text) || /^[一二三四五六七八九十百千万億]{2,}/.exec(text))?.[0];
+    if (!run || /[0-9０-９A-Za-zＡ-Ｚａ-ｚ.．:：/／\-－−#＃一二三四五六七八九十百千万億]/.test(list[i - 1] || "") || /^[:：/／\-－−.．,，]?[0-9０-９]/.test(text.slice(run.length))) return null;
+    const L = Array.from(run).length, own = /^[0-9０-９]/.test(run) ? run : kana ? kanjiValue(run) : null;
+    // 八百屋, 二十日: a word that goes on after the number
+    for (let k = i; k < i + L; k++) if (at.has(k) && k + at.get(k).L > i + L) return null;
+    const t = own === null ? "" : readNumber(own, text.slice(run.length), ents[i + L]?.xs?.["#"]?.split(",")[0]);
+    return t ? { t, L, w: run } : null;
+  };
   for (let i = 0; i < list.length;) {
+    const num = !overrides?.get(`${base}${i}`) && number(i);
+    if (num) {
+      const han = D.isHan(list[i]);
+      cells.push({ ch: num.w, r: { t: num.t, e: "" }, han, pos: `${base}${i}`, how: "word", known: true, num: true, word: { spelling: num.w, also: [], looked: !!names } });
+      i += num.L;
+      unread = false;
+      continue;
+    }
     const m = at.get(i), ch = list[i], pos = `${base}${i}`;
     if (m) {
       const k = m.unclear ? 2 : 1;                            // no usual reading: show two

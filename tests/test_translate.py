@@ -103,6 +103,32 @@ console.log(JSON.stringify(process.argv.slice(2).map(N.romanWord)));""", *want)
 
 
 @needs_node
+def test_numbers():
+    """"five hundred" came back as a bare 500 with no reading (2026-12-28)."""
+    got = node("""
+import { pathToFileURL } from "node:url";
+const N = await import(pathToFileURL("web/js/numbers.js")), X = await import(pathToFileURL("web/js/notation.js"));
+let back = 0; for (let n = 11; n < 20000; n++) if (N.kanjiValue(N.written(n, "ja")) !== n && ![100, 1000].includes(n)) back++;
+console.log(JSON.stringify([
+  ["ja", "zh", "yue", "ko"].map((to) => N.inWords("five hundred", "500", to)), N.inWords("500", "500", "ja"), N.inWords("五百", "500", "ko"),
+  [105, 110, 215, 12000, 10010].map((n) => ["ja", "zh", "ko"].map((to) => N.written(n, to)).join(" ")),
+  [["300"], ["1,000"], ["10", "分", "ふん"], ["14", "人", "にん"], ["8", "本", "ほん"], ["6", "か月"], ["3", "つ"], ["9", "時"], ["17", "日", "にち"], ["4", "月"], ["2.5"], ["090"]].map((a) => N.readNumber(...a)).join(" "),
+  back, X.romanSyllables("없어요!")]));""")
+    assert got == [["五百", "五百", "五百", "오백"], "500", "오백",
+                   ["百五 一百零五 백오", "百十 一百一十 백십", "二百十五 二百一十五 이백십오", "一万二千 一萬二千 만이천", "一万十 一萬零一十 만십"],
+                   "さんびゃく せん じゅっ じゅうよ はっ ろっ みっ く じゅうしち し にてんご ", 0, ["eop", "seo", "yo", "!"]]
+
+
+@needs_node
+def test_korean_numbers_in_hanja(tables):
+    words = ["오백", "삼천에 샀어요.", "이백오십", "이만 갈게요.", "오이 주세요.", "천사 같아.", "오백 주세요.", "오백이 넘어요."]
+    got = mixed(tables, "ko", [(w, "", "") for w in words])
+    assert got[:3] == ["五百", "三千에 샀어요.", "二百五十"]
+    assert got[4] == "오이 주세요." and got[6:] == ["五百 주세요.", "五百이 넘어요."]
+    assert not set("".join(got[3:6])) & set("二五千")
+
+
+@needs_node
 def test_korean_hanzi_hint(tables):
     # the Chinese of the same sentence settles it as well as the English does
     assert mixed(tables, "ko", [("의사가 왔어요.", "", "醫生來了")]) == ["醫師가 왔어요."]

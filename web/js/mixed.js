@@ -200,10 +200,11 @@ const listOf = (f, base, T, kind) => (Array.isArray(f) ? f.map(([form, means, lv
 
 // ------------------------------------------------------ words read in place --
 const SINO = { 일: "一", 이: "二", 삼: "三", 사: "四", 오: "五", 육: "六", 칠: "七", 팔: "八", 구: "九", 십: "十", 백: "百", 천: "千", 만: "萬", 억: "億" };
-const SINO_NUM = /^[일이삼사오육칠팔구십백천만억]+$/;
+const SINO_NUM = /^(?!(?:오이|구이|이만)$)[일이삼사오육칠팔구십백천만억]+$/;
 const HOW_MANY = /^(한|두|세|네|다섯|여섯|일곱|여덟|아홉|열|스무|몇|몇몇|여러|수십|수백|서너|매|열두|열한|하루에|첫)$/;
 const NATIVE_COUNT = { 번: "番", 번째: "番째", 명: "名", 개: "個", 시: "時", 시간: "時間", 장: "張", 권: "卷", 대: "臺", 층: "層", 잔: "盞", 병: "甁", 주: "週", 분: "" };
-const counter = (w, table) => [3, 2, 1].map((n) => w.slice(0, n)).find((x) => x in table && josaOK(x, w.slice(x.length)));
+// (오백 주세요: "give me", not weeks)
+const counter = (w, table) => /^주[세시십실셔]/.test(w) ? undefined : [3, 2, 1].map((n) => w.slice(0, n)).find((x) => x in table && josaOK(x, w.slice(x.length)));
 /** Small words whose neighbours decide: 할 수 있다 (native), 2년 전 (前). */
 function inPlace(w, prev, next, T, H) {
   const c0 = prev ? coda(prev) : -1, one = w[0], r = w.slice(1);
@@ -243,6 +244,9 @@ function readWord(w, T, H, prev, next) {
   if (placed) return placed;
   const as = analyses(w, T);
   if (!as.length) {
+    // 오백 五百, 삼천에 三千 + 에, 오백이 五百 + 이
+    const num = /^(?:[이삼사오육칠팔구]?[십백천]|[일이삼사오육칠팔구](?=[만억]|$)|[만억])+/.exec(w)?.[0];
+    for (let n = (num?.length || 0) - (/[십백천만억]이$/.test(num || "") && num === w ? 1 : 0); n > 1; n--) if (/[십백천만억]/.test(w.slice(0, n)) && !(n < w.length && w[n - 1] === "만") && (n === w.length || josaOK(w.slice(0, n), w.slice(n)))) return piece(w, [...w.slice(0, n)].map((x) => SINO[x]).join(""));
     const two = w.length >= 4 && compound(w, T);
     if (!two) {                                 // 세명이, 만명이다
       const m = /^(한|두|세|네|다섯|여섯|일곱|여덟|아홉|열|몇|여러|스무)(.+)$/.exec(w), c = m && counter(m[2], NATIVE_COUNT);

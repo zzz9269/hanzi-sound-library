@@ -517,18 +517,20 @@ const SAID = "첫인>첟인 밟는>밥는 밟다>밥다 밟고>밥고 밟지>밥
  *  rules have it: finals move to a following vowel (한국어 hangugeo), sounds
  *  assimilate (독립 dongnip, 신라 silla, 같이 gachi, 좋다 jota), tensing isn't
  *  written (학교 hakgyo). What isn't hangul stays. */
-export function romanWord(word) {
+export const romanWord = (word) => romanSyllables(word).join("");
+/** The same, syllable by syllable: 없어요 → eop, seo, yo. */
+export function romanSyllables(word) {
   const odd = SAID.find(([w]) => word.startsWith(w));
   const cs = [...(odd ? odd[1] + word.slice(odd[0].length) : word)], at = (ch) => { const c = ch ? ch.codePointAt(0) - 0xac00 : -1; return c >= 0 && c < 11172 ? [Math.floor(c / 588), Math.floor((c % 588) / 28), c % 28] : null; };
-  let out = "", carry = null;                                  // the initial the syllable before gave
+  const out = []; let carry = null;                            // the initial the syllable before gave
   cs.forEach((ch, k) => {
     const p = at(ch), q = at(cs[k + 1]);
-    if (!p) { out += ch; carry = null; return; }
+    if (!p) { out.push(ch); carry = null; return; }
     const [i, v, f] = p;
     const first = carry ?? RR_I[i], y = /(j|ch)$/.test(first) ? RR_V[v].replace(/^y/, "") : RR_V[v];   // 가져 gajeo
-    out += first + y; carry = null;
+    out.push(first + y); carry = null;
     let end = RR_F[f];
-    if (!q) { out += end; return; }
+    if (!q) { out[k] += end; return; }
     const next = RR_I[q[0]], h = f === 27 || f === 6 || f === 15;   // ㅎ ㄶ ㅀ
     if (next === "") {
       [end, carry] = F_MOVE[f];
@@ -543,7 +545,7 @@ export function romanWord(word) {
       if (next === "n" && end === "l") carry = "l";
       if (NASAL[end] && (next === "n" || next === "m" || next === "r")) end = NASAL[end];
     }
-    out += end;
+    out[k] += end;
   });
   return out;
 }
