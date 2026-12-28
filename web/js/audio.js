@@ -47,31 +47,49 @@ function setBtn(btn, state) {
   btn.classList.toggle("playing", state === "playing");
 }
 export function stop() {
+  waiting = 0;
   if (current) { try { current.stop(); } catch { /* */ } setBtn(current.btn, ""); current = null; }
   try { window.speechSynthesis?.cancel(); } catch { /* */ }
 }
 
 // Bluetooth headphones, and many laptop speakers, switch off after a few quiet
 // seconds and lose what is played while they wake: of 육백 only 백 was heard
-// (2026-12-28). So a tone too low and faint to hear (30 Hz, -50 dB) wakes them
-// first, and keeps them awake a while for the next press.
-const WAKE_MS = 900, AWAKE_MS = 60000;
+// (2026-12-28). So they are woken first: a tone too low to hear (30 Hz) and, just
+// before the word, a breath of noise, as some devices take a low tone alone for
+// silence. One at -50 dB, trusted to keep them awake for a minute, wasn't
+// enough: so each word that follows a pause is given the wait.
+const WAKE_MS = 900, AWAKE_MS = 60000, PAUSE_MS = 1500;
 // Safari lets a sound start only within a second of the tap
 const SAFARI = /^((?!chrome|android|crios|fxios).)*safari|iphone|ipad/i.test(globalThis.navigator?.userAgent || "");
-let hum = null, humSince = 0, humEnd = 0;
+let hum = null, hiss = null, humSince = 0, humEnd = 0, heard = -1e9;   // heard: when a word last ended
+const lead = () => (SAFARI ? 600 : WAKE_MS);
 /** Wake the sound device. Call it early (a finger on the button, a translation
- *  on its way) and the wait before the sound is shorter or none. */
+ *  on its way) and the wait before the sound is shorter. */
 export function wake() {
   const Ctx = window.AudioContext || window.webkitAudioContext;
   if (!Ctx || navigator.userActivation?.hasBeenActive === false) return;      // not allowed yet
+  const now = performance.now();
   try {
     if (!hum) {
       hum = new Ctx();
       const tone = hum.createOscillator(), low = hum.createGain();
-      tone.frequency.value = 30; low.gain.value = 0.003;
+      tone.frequency.value = 30; low.gain.value = 0.04;                       // -28 dB
       tone.connect(low).connect(hum.destination); tone.start();
-      humSince = performance.now();
-    } else if (hum.state !== "running") { hum.resume().catch(() => {}); humSince = performance.now(); }
+      const buf = hum.createBuffer(1, hum.sampleRate, hum.sampleRate), d = buf.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+      const noise = hum.createBufferSource();
+      hiss = hum.createGain(); hiss.gain.value = 0;
+      noise.buffer = buf; noise.loop = true;
+      noise.connect(hiss).connect(hum.destination); noise.start();
+      humSince = -1e9;
+    } else if (hum.state !== "running") { hum.resume().catch(() => {}); humSince = -1e9; }
+    if (now - Math.max(heard, humSince) > PAUSE_MS) {
+      humSince = now;
+      const t = hum.currentTime, g = hiss.gain;
+      g.cancelScheduledValues(t);
+      g.setTargetAtTime(0.004, t, 0.08);                                      // -48 dB
+      g.setTargetAtTime(0, t + 1.2, 0.1);
+    }
     clearTimeout(humEnd);
     humEnd = setTimeout(() => hum.suspend().catch(() => {}), AWAKE_MS);
   } catch { hum = null; }
@@ -79,8 +97,12 @@ export function wake() {
 /** How long until the device can be heard. */
 function wakeWait() {
   wake();
-  return hum ? Math.max(0, (SAFARI ? 600 : WAKE_MS) - (performance.now() - humSince)) : 0;
+  const now = performance.now();
+  return hum && now - heard > PAUSE_MS ? Math.max(0, lead() - (now - humSince)) : 0;
 }
+let waiting = 0;
+/** Whether a word is about to start: a second tap then shouldn't call it off. */
+export const waking = () => performance.now() < waiting;
 
 let utter = null;                // held so Chrome doesn't garbage-collect it mid-speech
 export function speak(text, lang, { rate = 0.9, btn } = {}) {
@@ -101,9 +123,11 @@ export function speak(text, lang, { rate = 0.9, btn } = {}) {
       reject(new Error("voice did not start"));
     }, 5000);
     u.onstart = () => { started = true; clearTimeout(guard); setBtn(btn, "playing"); };
-    u.onend = u.onerror = () => { clearTimeout(guard); setBtn(btn, ""); if (current?.btn === btn) current = null; if (utter === u) utter = null; resolve(); };
+    u.onend = u.onerror = () => { clearTimeout(guard); if (started) heard = performance.now(); setBtn(btn, ""); if (current?.btn === btn) current = null; if (utter === u) utter = null; resolve(); };
     current = { stop: () => { if (utter === u) utter = null; clearTimeout(guard); clearTimeout(start); speechSynthesis.cancel(); resolve(); }, btn };
     setBtn(btn, "busy");
+    const wait = Math.max(80, wakeWait());
+    waiting = performance.now() + wait;
     // Chrome can drop (or replay the previous) utterance queued in the same tick
     // as cancel(): give the engine a moment to clear before speaking.
     const start = setTimeout(() => {
@@ -111,7 +135,7 @@ export function speak(text, lang, { rate = 0.9, btn } = {}) {
       guard = watch();
       speechSynthesis.resume();
       speechSynthesis.speak(u);
-    }, Math.max(80, wakeWait()));
+    }, wait);
   });
 }
 
@@ -165,11 +189,12 @@ export async function playUrls(urls, btn, { gap = 0, ahead = 2 } = {}) {
   let played = 0;
   for (let j = 0; j <= ahead; j++) load(j);                    // while the device wakes
   const quiet = wakeWait();
+  waiting = performance.now() + quiet;
   if (quiet) await pause(quiet, signal);
   for (let i = 0; i < urls.length; i++) {
     if (signal.cancelled) break;
     for (let j = i; j <= i + ahead; j++) load(j);
-    try { await playOne(loaded[i], btn, signal); played++; } catch { /* skip a missing syllable */ }
+    try { await playOne(loaded[i], btn, signal); played++; heard = performance.now(); } catch { /* skip a missing syllable */ }
     loaded[i] = null;
     if (gap && i < urls.length - 1 && !signal.cancelled) await pause(gap, signal);
   }

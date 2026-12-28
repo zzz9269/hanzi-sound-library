@@ -122,6 +122,7 @@ document.addEventListener("click", async (ev) => {
     if (A.canSpeak(btn.dataset.tts)) { btn.classList.remove("novoice"); btn.removeAttribute("aria-disabled"); btn.removeAttribute("title"); }
     else { toast(noVoiceMsg(btn.dataset.tts), 4000); return; }
   }
+  if (btn.classList.contains("busy") && A.waking()) return;     // it's coming
   if (btn.classList.contains("playing") || btn.classList.contains("busy")) { A.stop(); return; }
   // recordings fetched from another site (mogher.com, ithuan.tw) can be slow:
   // say whose server we're waiting on, so it doesn't look like the app froze
