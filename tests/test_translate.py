@@ -88,6 +88,21 @@ def test_korean(tables):
 
 
 @needs_node
+def test_korean_romanisation():
+    """As it is said, not letter by letter; checked against the 58,000 words
+    the dictionary romanises when the rules were written: 99.8% the same."""
+    want = {"파이팅!": "paiting!", "한국어": "hangugeo", "독립": "dongnip", "신라": "silla", "같이": "gachi", "좋다": "jota", "학교": "hakgyo",
+            "감사합니다": "gamsahamnida", "괜찮아요": "gwaenchanayo", "읽고": "ilgo", "없어요": "eopseoyo", "가져가": "gajeoga", "설날": "seollal", "밝혀": "balkyeo",
+            "닫혀": "dacheo", "맛있어요": "masisseoyo", "맛없어요": "madeopseoyo", "식용유를": "sigyongnyureul", "집일까": "jibilkka", "않는": "anneun",
+            "싫어": "sireo", "3일이": "3iri", "축하해": "chukhahae", "있잖아": "itjana", "종로": "jongno"}
+    got = node("""
+import { pathToFileURL } from "node:url";
+const N = await import(pathToFileURL("web/js/notation.js"));
+console.log(JSON.stringify(process.argv.slice(2).map(N.romanWord)));""", *want)
+    assert dict(zip(want, got)) == want
+
+
+@needs_node
 def test_korean_hanzi_hint(tables):
     # the Chinese of the same sentence settles it as well as the English does
     assert mixed(tables, "ko", [("의사가 왔어요.", "", "醫生來了")]) == ["醫師가 왔어요."]

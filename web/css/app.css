@@ -850,6 +850,10 @@ a.dx-t:hover { color: var(--accent); }
 .btn.small.tr-copy { padding: 6px 9px; min-height: 32px; }
 .ruby-line.mx { gap: 6px 10px; }
 .mx .rg { flex-wrap: wrap; max-width: 100%; }
+.mx .rg-w { display: contents; }
+.mx .rg.ko { flex-direction: column; align-items: center; }
+.mx .rg.ko .rg-w { display: flex; flex-wrap: wrap; align-items: end; justify-content: center; max-width: 100%; }
+.mx .mx-rom { font: 14px/1.35 var(--font-ui); color: var(--accent); overflow-wrap: anywhere; text-align: center; }
 .mx .ruby.word { padding-inline: 3px; min-width: 0; box-shadow: none; }
 .mx .ruby.punct, .mx .mx-plain, .mx .mx-open { min-width: 0; padding-inline: 1px; }
 .mx button.rt { border: 0; background: none; padding: 0; cursor: pointer; }

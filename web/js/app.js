@@ -1164,22 +1164,24 @@ const canShow = (form) => D.chars(form).every((c) => shown.get(c) !== false);
 
 /** A mixed-script text: words from mixed.js, each with its reading above. */
 function mixedHTML(ps, id) {
-  const lines = [[[]]];
+  const lines = [[[]]], said = new Map();                      // Korean: each word's hangul, by group
   const group = () => lines[lines.length - 1], put = (h) => group()[group().length - 1].push(h);
   const plain = (t) => `<span class="ruby punct"><span class="rt">&nbsp;</span><span class="rb">${esc(t)}</span></span>`;
+  const hear = (t) => { const g = group().at(-1); said.set(g, (said.get(g) || "") + t); };
   ps.forEach((p, i) => {
     if (/[^\p{L}]/u.test(p.t) && !p.form && !p.options && !p.base) {
       for (const bit of p.t.split(/(\n|\s+)/)) {
         if (bit === "\n") lines.push([[]]);
         else if (/^\s+$/.test(bit)) { if (group()[group().length - 1].length) group().push([]); }
-        else if (bit) put(plain(bit));
+        else if (bit) { put(plain(bit)); hear(bit); }
       }
       return;
     }
-    put(mixedCell(p, i, id, plain));
+    put(mixedCell(p, i, id, plain)); hear(p.t);
   });
+  const roman = (g) => id === "ko" && /[가-힣]/.test(said.get(g)) ? `<span class="mx-rom">${esc(N.romanWord(said.get(g)))}</span>` : "";
   return lines.map((l) => l.filter((g) => g.length)).filter((l) => l.length)
-    .map((l) => `<div class="ruby-line mx">${l.map((g) => `<span class="rg">${g.join("")}</span>`).join("")}</div>`).join("");
+    .map((l) => `<div class="ruby-line mx">${l.map((g) => `<span class="rg${id === "ko" ? " ko" : ""}"><span class="rg-w">${g.join("")}</span>${roman(g)}</span>`).join("")}</div>`).join("");
 }
 function mixedCell(p, i, id, plain) {
   if (!p.form || !canShow(p.form)) {
@@ -1199,7 +1201,7 @@ function mixedNote(ps, id) {
   const has = (k) => ps.some((p) => p[k]);
   const boxes = ps.filter((p) => p.form && !canShow(p.form)).length;
   return `<p class="min-note">${[
-    id === "ko" ? "Words from Chinese are in hanja, with the hangul above. Native Korean words have none."
+    id === "ko" ? "Words from Chinese are in hanja, with the hangul above. Native Korean words have none. Below each word is how it's said, in Revised Romanization."
       : "Chữ Nôm never had one standard spelling: each word has the best-known one recorded. Words in the Latin alphabet have none recorded here.",
     "Tap a character for its sounds, or the reading above it for the word.",
     has("open") ? `<b>?</b> More than one word is said this way: tap to choose.` : "",
