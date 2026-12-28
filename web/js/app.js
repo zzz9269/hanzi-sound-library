@@ -140,6 +140,10 @@ document.addEventListener("click", async (ev) => {
     clearTimeout(slow);
   }
 });
+// speakers that sleep: wake them before the press, so the sound needn't wait
+for (const type of ["pointerover", "pointerdown", "focusin"])
+  document.addEventListener(type, (ev) => { if (ev.target.closest?.(".play")) A.wake(); }, { passive: true });
+document.addEventListener("submit", (ev) => { if (ev.target.id === "tr-form") A.wake(); });
 document.addEventListener("voices-ready", () => {
   $$("button.play.novoice[data-tts]").forEach((b) => {
     if (A.canSpeak(b.dataset.tts)) { b.classList.remove("novoice"); b.removeAttribute("aria-disabled"); b.removeAttribute("title"); }

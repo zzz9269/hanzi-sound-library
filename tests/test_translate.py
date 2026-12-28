@@ -473,3 +473,30 @@ def test_taiwanese_is_offered_only_with_a_relay():
     url = re.search(r'RELAY = \{ url: "([^"]*)"', js)[1]
     assert url == "" or url.startswith("https://")
     assert "...(RELAY.url ? [{ id: \"nan\"" in js
+
+
+@needs_node
+def test_sound_waits_for_a_sleeping_speaker():
+    """Bluetooth headphones lost the start of each word: the device is woken
+    first, the next press doesn't wait, and a second tap still cancels."""
+    got = node("""
+import { pathToFileURL } from "node:url";
+const log = [], t0 = () => performance.now();
+let asked = 0, hums = 0;
+const btn = { classList: { toggle() {} } };
+class Ctx { constructor() { hums++; this.state = "running"; } createOscillator() { return { frequency: {}, connect: (x) => x, start() {} }; } createGain() { return { gain: {}, connect: (x) => x }; } suspend() { return Promise.resolve(); } }
+globalThis.SpeechSynthesisUtterance = class { constructor(t) { this.text = t; } };
+globalThis.speechSynthesis = { getVoices: () => [{ lang: "ko-KR", name: "x" }], addEventListener() {}, cancel() {}, resume() {},
+  speak(u) { log.push([u.text, Math.round(t0() - asked)]); setTimeout(() => { u.onstart(); u.onend(); }, 5); } };
+globalThis.window = { AudioContext: Ctx, speechSynthesis };
+globalThis.Audio = class { play() { log.push([this.src, Math.round(t0() - asked)]); setTimeout(() => { this.onplaying?.(); this.onended?.(); }, 5); return Promise.resolve(); } pause() {} load() {} removeAttribute() {} };
+const A = await import(pathToFileURL("web/js/audio.js"));
+asked = t0(); await A.speak("first", "ko-KR", { btn });
+asked = t0(); await A.speak("second", "ko-KR", { btn });
+asked = t0(); await A.playUrls(["a", "b"], btn);
+const gone = A.speak("stopped", "ko-KR", { btn }); A.stop(); await gone;
+await new Promise((r) => setTimeout(r, 200));
+console.log(JSON.stringify([log, hums])); process.exit(0);""")
+    log, hums = got
+    assert [w for w, _ in log] == ["first", "second", "a", "b"] and hums == 1
+    assert log[0][1] >= 850 and all(ms < 300 for _, ms in log[1:])
