@@ -50,8 +50,9 @@ dataset): MyMemory (machine translation on the Translate page,
 <https://mymemory.translated.net>), Wiktionary, JapanDict, koreanhanja.app, the Nôm Foundation lookup,
 ithuan.tw (Taiwanese TTS), mogher.com (Teochew recordings), Lohankha
 (Taiwanese Hokkien translation, <https://translate.lohankha.tw>, used on the
-Translate page with its team's written permission), gpt-oss-120b on Cloudflare
-Workers AI (improves the Cantonese on the Translate page), and
+Translate page with its team's written permission), gpt-oss-120b and Gemma 4 on
+Cloudflare Workers AI (they improve the translations on the Translate page,
+Taiwanese excepted), and
 Google Cloud Text-to-Speech / Translation (needs your own key).
 
 If you are a rights holder and something here should be credited differently

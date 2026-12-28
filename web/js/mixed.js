@@ -48,16 +48,20 @@ function josaOK(noun, rest, depth = 0) {
 // ------------------------------------------------------------------ endings --
 const PRE = "(?:으?시|으?셨|었|았|였|겠|더)*";
 const NOMINAL = "(?:기|음|는지|은지|을지|던지|는가|은가|던가|을까|냐|느냐)";       // these take particles: 가는지를
-const END = `(?:다|고|고서|고는|고도|고요|고자|고만|지|지만|지는|지도|지를|지요|죠|게|게요|게는|게도|게끔|도록|거나|거든|거든요|거늘|자|자고|자마자|자면|네|네요|군|군요|구나|는|는데|는데도|는데요|는다|는다고|는다는|는다면|느라|느라고|은|은데|은데도|은데요|은들|을|을까요|을게|을게요|을래|을래요|을수록|을뿐더러|던|던데|던데요|든|든지|으면|으면서|으며|으니|으니까|으려|으려고|으려는|으려면|으러|으나|으므로|으라|으라고|으라는|면|면서|면서도|면은|며|니|니까|려|려고|려는|려면|려던|러|나|나요|므로|라|라고|라고요|라는|라서|라면|라도|소|오|세요|으세요|십시오|으십시오|습니다|습니다만|습니까|어|어요|어서|어도|어야|어야만|어라|었|아|아요|아서|아도|아야|아야만|아라|여|여요|여서|여도|여야|여야만|요|서|도|야|야지|야만|다가|다가도|다는|다고|다고요|다며|다면|다면서|다니|답니다|읍시다|느니|길래|기에|기로|건|데|지마는|듯|듯이|듯한|자는|냐고|니다|시오|${NOMINAL})`;
+const END = `(?:다|고|고서|고는|고도|고요|고자|고만|지|지만|지는|지도|지를|지요|죠|게|게요|게는|게도|게끔|도록|거나|거든|거든요|거늘|자|자고|자마자|자면|네|네요|군|군요|구나|는|는데|는데도|는데요|는다|는다고|는다는|는다면|느라|느라고|은|은데|은데도|은데요|은들|을|을까요|을게|을게요|을래|을래요|을수록|을뿐더러|던|던데|던데요|든|든지|으면|으면서|으며|으니|으니까|으려|으려고|으려는|으려면|으러|으나|으므로|으라|으라고|으라는|면|면서|면서도|면은|며|니|니까|려|려고|려는|려면|려던|러|나|나요|므로|라|라고|라고요|라는|라서|라면|라도|소|오|세요|으세요|십시오|으십시오|습니다|습니다만|습니까|어|어요|어서|어도|어야|어야만|어라|었|아|아요|아서|아도|아야|아야만|아라|여|여요|여서|여도|여야|여야만|요|서|도|야|야지|야만|다가|다가도|다는|다고|다고요|다며|다면|다면서|다니|답니다|읍시다|느니|길래|기에|기로|건|데|지마는|듯|듯이|듯한|자는|냐고|니다|시오|더라|더라고|더라고요|잖아|잖아요|는구나|는걸|는걸요|을걸|을걸요|${NOMINAL})`;
 const ENDING = new RegExp(`^${PRE}${END}?$`), NOMINALS = new RegExp(`^(${PRE}${NOMINAL})(.+)$`);
 const HON = /^(신|실|심|십니다|십니까|신다|신다고|신다면|신다는|신데|신데요|신지|신가요|실까요|실지|셔|셔서|셔요|셔도|셔야|시죠|시지요)$/;
+// what somebody says or suggests: 결혼한대, 도착했대요, 운동하재. Only where no noun
+// looks the same: 시대, 군대 and 존재 aren't verbs.
+const SAYS = /^(대|대요|댔어|댔어요)$/, URGES = /^(재|재요|냬|냬요)$/;
 const endingOK = (r) => {
+  if (/^(었|았|였|겠)/.test(r) && SAYS.test(r.slice(1))) return true;
   if (r === "" || ENDING.test(r) || HON.test(r)) return true;
   const m = NOMINALS.exec(r);
   return !!m && josaOK(m[1], m[2], 2);
 };
 // what can follow a stem that has taken ㄴ ㄹ ㅁ ㅂ: 간다, 갈까, 감을, 갑니다
-const FUSED_REST = /^(데|데도|데요|지|지도|지를|지가|지는|다|다고|다는|다면|다며|다면서|다니|가|가요|가를|까|까요|게|게요|래|래요|수록|뿐더러|니다|니다만|니까|시다|들|을|이|은|과|도|에|답니다)?$/;
+const FUSED_REST = /^(데|데도|데요|지|지도|지를|지가|지는|다|다고|다는|다면|다며|다면서|다니|가|가요|가를|까|까요|게|게요|래|래요|수록|뿐더러|니다|니다만|니까|시다|들|을|이|은|과|도|에|답니다|걸|걸요|다더라|다니까)?$/;
 const FUSED = { test: (r) => FUSED_REST.test(r) };
 
 /** Every way ``w`` can start with the verb stem ``s``: is the rest an ending? */
@@ -68,16 +72,17 @@ function conjugates(s, w) {
   const [i, v, f] = split(last(s)), [i2, v2, f2] = split(last(head));
   if (head === s) {
     if (last(s) === "하" && /^(았|었|아|어)/.test(rest)) return false;
+    if (last(s) === "하" && n > 1 && URGES.test(rest)) return true;
     // ㄷ- and ㅂ-irregulars keep their consonant only before a consonant
     return rest !== "" && endingOK(rest) && !(c > 0 && /^[면며니려러나ㄴ]/.test(rest) && c !== FIN.ㄹ);
   }
   if (last(s) === "시" && last(head) === "세") return /^요/.test(rest);       // 계시 → 계세요
   if (i2 !== i) return false;
   if (f === 0) {
-    if (v2 === v && [FIN.ㄴ, FIN.ㄹ, FIN.ㅁ, FIN.ㅂ].includes(f2)) return FUSED.test(rest);
+    if (v2 === v && [FIN.ㄴ, FIN.ㄹ, FIN.ㅁ, FIN.ㅂ].includes(f2)) return FUSED.test(rest) || f2 === FIN.ㄴ && last(s) === "하" && n > 1 && SAYS.test(rest);
     const past = f2 === FIN.ㅆ, bare = f2 === 0;
     if (past || bare) {
-      const ok = past ? endingOK(rest) && rest !== "" : endingOK(rest) || /^(서|도|야|요|라|줘|주)/.test(rest);
+      const ok = past ? (endingOK(rest) || SAYS.test(rest)) && rest !== "" : endingOK(rest) || /^(서|도|야|요|라|줘|주)/.test(rest);
       const to = { [V.ㅏ]: [V.ㅏ, V.ㅐ], [V.ㅓ]: [V.ㅓ], [V.ㅐ]: [V.ㅐ], [V.ㅔ]: [V.ㅔ], [V.ㅕ]: [V.ㅕ], [V.ㅗ]: [V.ㅘ], [V.ㅜ]: [V.ㅝ, V.ㅓ], [V.ㅣ]: [V.ㅕ], [V.ㅡ]: [V.ㅓ, V.ㅏ], [V.ㅚ]: [V.ㅙ] }[v] || [];
       if (to.includes(v2) && (v2 !== V.ㅐ || v === V.ㅐ || last(s) === "하")) return ok;
     }
@@ -214,6 +219,10 @@ function inPlace(w, prev, next, T, H) {
     if (/^(에|에는|에도|부터|까지)$/.test(r)) return piece(w, "前");
   }
   if (w === "가장") return piece(w, "");                             // "most"; 家長 takes a particle
+  if (/^거(야|예요|에요|지|지요|죠|고|니까|면|든|라고|라면|였어|였어요|냐|니|잖아|잖아요)$/.test(w) || /^거래요?$/.test(w) && c0 === FIN.ㄹ && !T.w[prev]) return piece(w, "");   // 할 거야 "going to", not 去夜
+  if (/^이래요?$/.test(w) && (!prev || /^(왜|자꾸|너|얘|쟤)$/.test(prev))) return piece(w, "");   // 왜 이래? "like this", not 以來
+  if (/^(온|한|난)대요?$/.test(w) && !next) return piece(w, "");      // 못 온대 "they say"; 溫帶 has words after it
+  if (one === "사" && josaOK("사", r) && !SINO_NUM.test(prev) && !SINO_NUM.test(next) && !analyses(w, T).some((a) => a.kind === "n" && a.base.length > 1)) return piece(w, "");   // 안 사 "buy"; four comes with other numbers or a counter
   if (/^자신/.test(w) && josaOK("자신", w.slice(2))) return piece(w, said("confident", H) || said("confidence", H) || /^(있|없|만만|넘)/.test(next) ? "自信" : "自身");
   if (/^(다음|지난|이번|저번)주/.test(w) && josaOK("주", w.slice(3))) return [{ t: w.slice(0, 2), form: "" }, ...piece(w.slice(2), "週")];
   if (/^위(해|하|한|함)/.test(w) && /[을를기]$/.test(prev)) return piece(w, "爲");
@@ -319,6 +328,8 @@ export function mixVietnamese(text, T, H = hints()) {
       if (row && (n === 1 || (Array.isArray(row[0]) ? row.some((r) => r[0]) : row[0]))) break;
     }
     if (!n) { out.push({ t: toks[i], form: "", unknown: true }); i++; continue; }
+    // 8 giờ | tối, tối | ngày 3: a time and a date, not one word
+    if (n === 2 && (syl[0] === "giơ2" && /\d\s*$/.test(toks[i - 1] || "") || syl[1] === "ngay2" && /^\s*\d/.test(toks[i + 3] || "")) && T.w[syl[0]]) { n = 1; row = T.w[syl[0]]; }
     const t = toks.slice(i, i + 2 * n - 1).join(""), near = (l) => (l || "").trim();
     const prev = near(toks.slice(0, i).filter(near).pop()), next = near(toks.slice(i + 2 * n - 1).find(near));
     out.push({ t, vi: true, ...chooseVi(t, row, T, H, prev, next) });
@@ -327,12 +338,15 @@ export function mixVietnamese(text, T, H = hints()) {
   return out;
 }
 function chooseVi(t, row, T, H, prev, next) {
-  if (!Array.isArray(row[0])) return { form: row[0], src: row[2] };
   const low = t.toLowerCase();
+  // a word that only colours the end of a sentence: Thật á? Ai cơ?
+  if (t === "á" || low === "cơ" && next[0] === "?") return { form: "" };
+  if (!Array.isArray(row[0])) return { form: row[0], src: row[2] };
   if (low === "năm") {
     const year = /\d$/.test(prev) || /^\d{3}/.test(next) || YEAR.test(next) || /^(hai|ba|bốn|sáu|bảy|tám|chín|mười|mấy|nhiều|hàng|mỗi|trăm|vài|một)$/i.test(prev);
     return { form: year ? "𢆥" : "𠄼", src: "", options: row.map(([form, means]) => ({ form, means })) };
   }
+  if (low === "mai" && said("tomorrow", H)) return { form: "𣈕", src: "", options: row.map(([form, means]) => ({ form, means })) };
   const list = row.map(([form, means, src]) => ({ form, means, src, lv: 9 }));
   const usual = T.u[viKey(low)];
   const rs = list.map((x) => ({ ...x, s: score(x.form, x.means, H) })).sort((a, b) => b.s - a.s);

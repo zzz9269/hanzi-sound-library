@@ -1282,7 +1282,7 @@ async function translateView(arg = "") {
       <div class="tr-row"><label class="tr-field"><span>From</span><select class="select" id="tr-from"><option value="auto">Detect language</option>${Tr.LANGS.map((l) =>
         `<option value="${l.id}"${l.id === st.from ? " selected" : ""}>${esc(l.name)}</option>`).join("")}</select></label>
         <button class="btn primary" type="submit">Translate</button></div>
-      <p class="min-note">Your text is sent to MyMemory, an online translation service that may keep it.${Tr.lang("nan") ? ` For Taiwanese Hokkien it goes to ${esc(Tr.RELAY.by)}, and for Cantonese also to an AI model at Cloudflare, which doesn't keep it.` : ""} Don't enter anything private.</p>
+      <p class="min-note">Your text is sent to MyMemory, an online translation service that may keep it${Tr.RELAY.url ? `, and to an AI model at Cloudflare, which doesn't keep it. Taiwanese Hokkien goes to ${esc(Tr.RELAY.by)}.` : "."} Don't enter anything private.</p>
     </form>
     <div id="tr-out"></div>
     ${footer()}
@@ -1316,7 +1316,7 @@ async function runTranslate(text, from, to, out, live) {
   const same = !targets.length, own = from !== "en" || same;
   out.innerHTML = (same ? `<p class="page-sub">That's already ${esc(src.name)}. Choose another language to translate it.</p>` : `<div class="card tr-card">${targets.map((l) => box(l)).join("")}</div>`)
     + (own ? `<div class="card tr-card">${box(src, "Your text")}</div>` : "")
-    + (same ? "" : `<p class="min-note">Translated by machine (<a href="https://mymemory.translated.net/" target="_blank" rel="noopener">MyMemory</a>${src.id === "nan" || targets.some((l) => l.id === "nan") ? `; Taiwanese Hokkien by <a href="${esc(Tr.RELAY.site)}" target="_blank" rel="noopener">${esc(Tr.RELAY.by)}</a>` : ""}${Tr.RELAY.url && (src.id === "yue" || targets.some((l) => l.id === "yue")) ? "; Cantonese improved by AI" : ""}), so it can be wrong.</p>`);
+    + (same ? "" : `<p class="min-note">Translated by machine (<a href="https://mymemory.translated.net/" target="_blank" rel="noopener">MyMemory</a>${Tr.polished(from, targets.map((l) => l.id)) ? ", wording improved by AI" : ""}${src.id === "nan" || targets.some((l) => l.id === "nan") ? `; Taiwanese Hokkien by <a href="${esc(Tr.RELAY.site)}" target="_blank" rel="noopener">${esc(Tr.RELAY.by)}</a>` : ""}), so it can be wrong.</p>`);
   const got = { [from]: text };
   const at = (id) => out.querySelector(`[data-tr="${id}"]`);
   const tools = (id, t, copy) => {

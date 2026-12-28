@@ -148,26 +148,34 @@ const LOCAL = [
 ];
 export const localYue = (yue, zh) => LOCAL.reduce((t, [has, re, by]) => has.test(zh) ? t.replace(re, by) : t, yue);
 
-/** Whether a corrected ``draft`` can stand in for it: one line of Chinese about
- *  as long, with no other script and no number that wasn't ``given``. */
-export function soundFix(t, draft, given) {
+// Languages whose machine translation a language model puts right.
+export const POLISHED = ["yue", "zh", "ja", "ko", "vi"];
+const OWN = { ja: KANA, ko: HANGUL, vi: /\p{Script=Latin}/u };
+const HANZI = /\p{Script=Latin}+|[\p{Script=Hiragana}\p{Script=Katakana}]+|\p{Script=Hangul}+|\d+/gu;
+const FOREIGN = { ja: /\p{Script=Latin}+|\p{Script=Hangul}+|\d+/gu, ko: /\p{Script=Latin}+|[\p{Script=Hiragana}\p{Script=Katakana}]+|\p{Script=Han}+|\d+/gu,
+  vi: /[\p{Script=Hiragana}\p{Script=Katakana}]+|\p{Script=Hangul}+|\p{Script=Han}+|\d+/gu };
+/** Whether a corrected ``draft`` can stand in for it: one line of the language
+ *  about as long, with no other script and no number that wasn't ``given``. */
+export function soundFix(t, draft, given, to = "yue") {
   const n = Array.from(t).length, m = Array.from(draft).length;
-  const strays = t.match(/\p{Script=Latin}+|[\p{Script=Hiragana}\p{Script=Katakana}]+|\p{Script=Hangul}+|\d+/gu) || [];
-  return HAN.test(t) && !["\n", ":", "："].some((c) => t.includes(c) && !given.includes(c)) && n <= m * 1.6 + 4 && n >= m * 0.5 - 2
+  const strays = t.match(FOREIGN[to] || HANZI) || [], own = to === "ja" && !KANA.test(draft) ? HAN : OWN[to] || HAN;
+  return own.test(t) && !["\n", ":", "："].some((c) => t.includes(c) && !given.includes(c)) && n <= m * 1.6 + 4 && n >= m * 0.4 - 2
     && strays.every((w) => given.toLowerCase().includes(w.toLowerCase()));
 }
+/** Whether the model has a hand in any of these. What Lohankha translates is
+ *  shown as it came. */
+export const polished = (from, tos) => !!RELAY.url && (from === "yue" || tos.some((to) => POLISHED.includes(to) && !(from === "nan" && RELAY.langs.includes(to))));
 const fixed = new Map();
-/** A machine translation into or from Cantonese, put right by a language model
- *  behind the relay. When it has no usable answer the ``draft`` stands: the
+/** A machine translation put right by a language model behind the relay. When it has no usable answer the ``draft`` stands: the
  *  model is a bonus with a daily limit. */
 function polish(q, from, to, draft) {
   const key = `${from}|${to}|${q}|${draft}`;
-  if (!RELAY.url || !HAN.test(draft)) return draft;
+  if (!RELAY.url) return draft;
   if (!fixed.has(key)) fixed.set(key, (async () => {
     try {
       const r = await fetch(RELAY.url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ q, from, to, drafts: [draft] }), referrerPolicy: "no-referrer", credentials: "omit", signal: AbortSignal.timeout?.(POLISH_MS) });
       const t = r.ok ? ((await r.json()).text || "").trim() : "";
-      if (soundFix(t, draft, `${q} ${draft}`)) return t;
+      if (soundFix(t, draft, `${q} ${draft}`, to)) return t;
     } catch { /* offline, too slow or used up */ }
     fixed.delete(key);
     return draft;
@@ -193,21 +201,26 @@ async function pieces(text, to, one) {
  *  everyday sentences were wrong ("He stood me up" made him help me to my
  *  feet), by way of Mandarin none (2026-12-27). Showing the language model
  *  the straight one as well changed the wording but fixed nothing: 36 of 36
- *  were right without it. */
-export async function translate(text, from, to, { simplified = false } = {}) {
+ *  were right without it.
+ *
+ *  Mandarin, Japanese, Korean and Vietnamese come correct but stiff, like a
+ *  textbook, so the language model says them the way people talk
+ *  (2026-12-28). ``raw`` leaves that out, for Mandarin on the way to another
+ *  language. */
+export async function translate(text, from, to, { simplified = false, raw = false } = {}) {
   if (from === to) return text;
   const opt = { simplified }, relay = from === "nan" || to === "nan";
   if (from === "yue" && to !== "zh" || to === "yue" && from === "nan" || relay && !RELAY.langs.includes(from === "nan" ? to : from))
-    return translate(await translate(text, from, "zh", opt), "zh", to);
+    return translate(await translate(text, from, "zh", { ...opt, raw: from !== "yue" }), "zh", to);
   if (to === "yue") return pieces(text, to, async (c) => {
-    const zh = from === "zh" ? c : await translate(c, from, "zh");
+    const zh = from === "zh" ? c : await translate(c, from, "zh", { raw: true });
     const yue = localYue(await pieces(zh, to, (z) => ask(z, `${from === "zh" && simplified ? "zh-CN" : "zh-TW"}|yue`)), zh);
     return localYue(await polish(c, from, to, yue), zh);
   });
   const src = from === "zh" && simplified ? "zh-CN" : relay ? from : lang(from).code;
   if (!relay) return pieces(text, to, async (c) => {
     const t = await ask(c, `${src}|${lang(to).code}`);
-    return from === "yue" ? polish(c, from, to, t) : t;
+    return !raw && POLISHED.includes(to) ? polish(c, from, to, t) : t;
   });
   const tailo = [];
   const out = await pieces(text, to, async (c) => { const j = await askRelay(c, src.toLowerCase(), to); tailo.push(j.tailo || ""); return j.text; });
