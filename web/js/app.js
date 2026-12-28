@@ -1173,7 +1173,7 @@ function mixedHTML(ps, id) {
   // Korean: how each syllable is said, by its place in the text
   const said = id === "ko" ? ps.map((p) => p.t).join("").split(/(\s+)/).flatMap((w) => N.romanSyllables(w)) : [];
   let place = 0;
-  const syl = (t, inner = [...t].map(esc)) => { const h = [...t].map((c, k) => (id === "ko" ? `<span class="sy"><span>${inner[k]}</span><i>${/[가-힣]/.test(c) ? esc(said[place + k]) : "&nbsp;"}</i></span>` : inner[k])).join(""); place += [...t].length; return h; };
+  const syl = (t, inner = [...t].map(esc), above = []) => { const h = [...t].map((c, k) => (id === "ko" ? `<span class="sy">${above[k] || ""}<span>${inner[k]}</span><i>${/[가-힣]/.test(c) ? esc(said[place + k]) : "&nbsp;"}</i></span>` : inner[k])).join(""); place += [...t].length; return h; };
   const group = () => lines[lines.length - 1], put = (h) => group()[group().length - 1].push(h);
   const plain = (t) => `<span class="ruby punct"><span class="rt">&nbsp;</span><span class="rb">${syl(t)}</span></span>`;
   ps.forEach((p, i) => {
@@ -1198,7 +1198,10 @@ function mixedCell(p, i, id, plain, syl) {
   }
   const n = id === "ko" ? p.form.length : p.t.length;
   const form = D.chars(p.form).map((c) => (D.isHan(c) ? `<button class="wk" data-ch="${esc(c)}">${esc(c)}</button>` : esc(c)));
-  return `<span class="ruby word${p.guess ? " mx-guess" : ""}" data-mw="${i}"><button class="rt" data-mx="${i}"${p.guess ? ` title="A guess among several: tap to choose"` : ""}>${esc(p.t.slice(0, n))}</button><span class="rb">${id === "ko" ? syl(p.t.slice(0, n), form) : form.join("")}</span></span>${p.t.length > n ? plain(p.t.slice(n)) : ""}`;
+  const read = (t) => `<button class="rt" data-mx="${i}"${p.guess ? ` title="A guess among several: tap to choose"` : ""}>${esc(t)}</button>`;
+  // Korean: one syllable to a hanja, so each has its own above it
+  const own = id === "ko" && [...p.t.slice(0, n)].map((c, k) => (D.isHan(p.form[k]) ? read(c) : ""));
+  return `<span class="ruby word${p.guess ? " mx-guess" : ""}" data-mw="${i}">${own ? "" : read(p.t.slice(0, n))}<span class="rb">${own ? syl(p.t.slice(0, n), form, own) : form.join("")}</span></span>${p.t.length > n ? plain(p.t.slice(n)) : ""}`;
 }
 /** The mixed text as plain characters, for copying. */
 const mixedText = (ps, id) => ps.map((p) => (id === "ko" ? p.form + p.t.slice(p.form.length) : p.form || p.t)).join("")
@@ -1208,7 +1211,7 @@ function mixedNote(ps, id) {
   const has = (k) => ps.some((p) => p[k]);
   const boxes = ps.filter((p) => p.form && !canShow(p.form)).length;
   return `<p class="min-note">${[
-    id === "ko" ? "Words from Chinese are in hanja, with the hangul above. Native Korean words have none. Below each syllable is how it's said here, in Revised Romanization."
+    id === "ko" ? "Words from Chinese are in hanja, with the hangul above each. Native Korean words have none. Below each syllable is how it's said here, in Revised Romanization."
       : "Chữ Nôm never had one standard spelling: each word has the best-known one recorded. Words in the Latin alphabet have none recorded here.",
     "Tap a character for its sounds, or the reading above it for the word.",
     has("open") ? `<b>?</b> More than one word is said this way: tap to choose.` : "",
