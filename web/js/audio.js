@@ -54,51 +54,39 @@ export function stop() {
 
 // Bluetooth headphones, and many laptop speakers, switch off after a few quiet
 // seconds and lose what is played while they wake: of 육백 only 백 was heard
-// (2026-12-28). So they are woken first: a tone too low to hear (30 Hz) and, just
-// before the word, a breath of noise, as some devices take a low tone alone for
-// silence. One at -50 dB, trusted to keep them awake for a minute, wasn't
-// enough: so each word that follows a pause is given the wait.
-const WAKE_MS = 900, AWAKE_MS = 60000, PAUSE_MS = 1500;
+// (2026-12-28). So a word that follows a pause waits while a breath of noise
+// (-48 dB) wakes them. It stops as the word starts: a tone held between words
+// to keep them awake was heard as static.
+const WAKE_MS = 900, PAUSE_MS = 1500;
 // Safari lets a sound start only within a second of the tap
 const SAFARI = /^((?!chrome|android|crios|fxios).)*safari|iphone|ipad/i.test(globalThis.navigator?.userAgent || "");
-let hum = null, hiss = null, humSince = 0, humEnd = 0, heard = -1e9;   // heard: when a word last ended
-const lead = () => (SAFARI ? 600 : WAKE_MS);
-/** Wake the sound device. Call it early (a finger on the button, a translation
- *  on its way) and the wait before the sound is shorter. */
-export function wake() {
-  const Ctx = window.AudioContext || window.webkitAudioContext;
-  if (!Ctx || navigator.userActivation?.hasBeenActive === false) return;      // not allowed yet
-  const now = performance.now();
-  try {
-    if (!hum) {
-      hum = new Ctx();
-      const tone = hum.createOscillator(), low = hum.createGain();
-      tone.frequency.value = 30; low.gain.value = 0.04;                       // -28 dB
-      tone.connect(low).connect(hum.destination); tone.start();
-      const buf = hum.createBuffer(1, hum.sampleRate, hum.sampleRate), d = buf.getChannelData(0);
-      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-      const noise = hum.createBufferSource();
-      hiss = hum.createGain(); hiss.gain.value = 0;
-      noise.buffer = buf; noise.loop = true;
-      noise.connect(hiss).connect(hum.destination); noise.start();
-      humSince = -1e9;
-    } else if (hum.state !== "running") { hum.resume().catch(() => {}); humSince = -1e9; }
-    if (now - Math.max(heard, humSince) > PAUSE_MS) {
-      humSince = now;
-      const t = hum.currentTime, g = hiss.gain;
-      g.cancelScheduledValues(t);
-      g.setTargetAtTime(0.004, t, 0.08);                                      // -48 dB
-      g.setTargetAtTime(0, t + 1.2, 0.1);
-    }
-    clearTimeout(humEnd);
-    humEnd = setTimeout(() => hum.suspend().catch(() => {}), AWAKE_MS);
-  } catch { hum = null; }
-}
-/** How long until the device can be heard. */
+let ctx = null, hiss = null, rest = 0, heard = -1e9;            // heard: when a word last ended
+/** Wake the sound device if it may be asleep; how long until it can be heard. */
 function wakeWait() {
-  wake();
-  const now = performance.now();
-  return hum && now - heard > PAUSE_MS ? Math.max(0, lead() - (now - humSince)) : 0;
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  if (!Ctx || performance.now() - heard < PAUSE_MS) return 0;
+  const ms = SAFARI ? 600 : WAKE_MS;
+  try {
+    if (!ctx) {
+      ctx = new Ctx();
+      const buf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate), d = buf.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+      const noise = ctx.createBufferSource();
+      hiss = ctx.createGain(); hiss.gain.value = 0;
+      noise.buffer = buf; noise.loop = true;
+      noise.connect(hiss).connect(ctx.destination); noise.start();
+    }
+    ctx.resume().catch(() => {});
+    const g = hiss.gain, t = ctx.currentTime, end = t + ms / 1000;
+    g.cancelScheduledValues(t);
+    g.setValueAtTime(0, t);
+    g.linearRampToValueAtTime(0.004, t + 0.15);
+    g.setValueAtTime(0.004, end);
+    g.linearRampToValueAtTime(0, end + 0.15);
+    clearTimeout(rest);
+    rest = setTimeout(() => ctx.suspend().catch(() => {}), ms + 1000);        // nothing plays between words
+  } catch { ctx = null; return 0; }
+  return ms;
 }
 let waiting = 0;
 /** Whether a word is about to start: a second tap then shouldn't call it off. */

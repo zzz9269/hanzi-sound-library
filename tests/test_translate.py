@@ -482,9 +482,9 @@ def test_sound_waits_for_a_sleeping_speaker():
     got = node("""
 import { pathToFileURL } from "node:url";
 const log = [], t0 = () => performance.now();
-let asked = 0, hums = 0;
+let asked = 0, hums = 0, last = 1, rests = 0;
 const btn = { classList: { toggle() {} } };
-class Ctx { constructor() { hums++; this.state = "running"; } createOscillator() { return { frequency: {}, connect: (x) => x, start() {} }; } createGain() { return { gain: { cancelScheduledValues() {}, setTargetAtTime() {} }, connect: (x) => x }; } sampleRate = 100; currentTime = 0; createBuffer() { return { getChannelData: () => new Float32Array(100) }; } createBufferSource() { return { connect: (x) => x, start() {} }; } suspend() { return Promise.resolve(); } }
+class Ctx { constructor() { hums++; this.state = "running"; } createOscillator() { return { frequency: {}, connect: (x) => x, start() {} }; } createGain() { return { gain: { cancelScheduledValues() {}, setValueAtTime() {}, linearRampToValueAtTime(v) { last = v; } }, connect: (x) => x }; } sampleRate = 100; currentTime = 0; createBuffer() { return { getChannelData: () => new Float32Array(100) }; } createBufferSource() { return { connect: (x) => x, start() {} }; } suspend() { rests++; return Promise.resolve(); } resume() { return Promise.resolve(); } }
 globalThis.SpeechSynthesisUtterance = class { constructor(t) { this.text = t; } };
 globalThis.speechSynthesis = { getVoices: () => [{ lang: "ko-KR", name: "x" }], addEventListener() {}, cancel() {}, resume() {},
   speak(u) { log.push([u.text, Math.round(t0() - asked)]); setTimeout(() => { u.onstart(); u.onend(); }, 5); } };
@@ -495,11 +495,12 @@ asked = t0(); await A.speak("first", "ko-KR", { btn });
 asked = t0(); await A.speak("second", "ko-KR", { btn });
 asked = t0(); await A.playUrls(["a", "b"], btn);
 await new Promise((r) => setTimeout(r, 1700));
+const silent = last === 0 && rests === 1;                       // nothing left playing between words
 asked = t0(); const later = A.speak("later", "ko-KR", { btn }), held = A.waking(); await later;
 const gone = A.speak("stopped", "ko-KR", { btn }); A.stop(); await gone;
 await new Promise((r) => setTimeout(r, 200));
-console.log(JSON.stringify([log, hums, held])); process.exit(0);""")
-    log, hums, held = got
-    assert held                                                  # a second tap then does nothing
+console.log(JSON.stringify([log, hums, held, silent])); process.exit(0);""")
+    log, hums, held, silent = got
+    assert silent and held                                                  # a second tap then does nothing
     assert [w for w, _ in log] == ["first", "second", "a", "b", "later"] and hums == 1
     assert log[0][1] >= 850 and all(ms < 300 for _, ms in log[1:4]) and log[4][1] >= 850   # after a pause, again
