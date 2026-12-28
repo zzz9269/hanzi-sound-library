@@ -145,6 +145,7 @@ const LOCAL = [
   [/[鴿鸽]子/, /放((?:我|你|佢|人)哋?)鴿子/g, "放$1飛機"],
   [/受不了/, /受唔(?:到|了)/g, "頂唔順"],
   [/[擠挤]/, /好擠/g, "好迫"],
+  [/[忘留落遺遗][在了]/, /唔見咗(?=[^，。！？]{1,8}喺)/g, "漏咗"],        // left behind, not lost
 ];
 export const localYue = (yue, zh) => LOCAL.reduce((t, [has, re, by]) => has.test(zh) ? t.replace(re, by) : t, yue);
 
@@ -154,13 +155,18 @@ const OWN = { ja: KANA, ko: HANGUL, vi: /\p{Script=Latin}/u };
 const HANZI = /\p{Script=Latin}+|[\p{Script=Hiragana}\p{Script=Katakana}]+|\p{Script=Hangul}+|\d+/gu;
 const FOREIGN = { ja: /\p{Script=Latin}+|\p{Script=Hangul}+|\d+/gu, ko: /\p{Script=Latin}+|[\p{Script=Hiragana}\p{Script=Katakana}]+|\p{Script=Han}+|\d+/gu,
   vi: /[\p{Script=Hiragana}\p{Script=Katakana}]+|\p{Script=Hangul}+|\p{Script=Han}+|\d+/gu };
+// 7 giờ for "seven o'clock": figures the text has in words
+const SPELT = Object.fromEntries("one một 一|two hai 二 兩 两|three ba 三|four bốn 四|five năm 五|six sáu 六|seven bảy 七|eight tám 八|nine chín 九|ten mười 十|eleven mười-một 十一|twelve mười-hai 十二"
+  .split("|").map((row, i) => [i + 1, row.split(" ").map((w) => w.replace("-", " "))]));
+const spelt = (n, given) => (SPELT[n] || []).some((w) => HAN.test(w) ? given.includes(w) : new RegExp(`(?<!\\p{L})${w}(?!\\p{L})`, "u").test(given));
 /** Whether a corrected ``draft`` can stand in for it: one line of the language
  *  about as long, with no other script and no number that wasn't ``given``. */
 export function soundFix(t, draft, given, to = "yue") {
   const n = Array.from(t).length, m = Array.from(draft).length;
-  const strays = t.match(FOREIGN[to] || HANZI) || [], own = to === "ja" && !KANA.test(draft) ? HAN : OWN[to] || HAN;
-  return own.test(t) && !["\n", ":", "："].some((c) => t.includes(c) && !given.includes(c)) && n <= m * 1.6 + 4 && n >= m * 0.4 - 2
-    && strays.every((w) => given.toLowerCase().includes(w.toLowerCase()));
+  const slack = to === "vi" ? 10 : 4;                          // set phrases: Bảo trọng! Giữ gìn sức khỏe nhé!
+  const strays = (t.match(FOREIGN[to] || HANZI) || []).filter((w) => w !== "AA"), own = to === "ja" && !KANA.test(draft) ? HAN : OWN[to] || HAN;
+  return own.test(t) && !["\n", ":", "：", "/"].some((c) => t.includes(c) && !given.includes(c)) && n <= m * 1.6 + slack && n >= m * 0.4 - slack / 2
+    && strays.every((w) => given.toLowerCase().includes(w.toLowerCase()) || spelt(w, given.toLowerCase()));
 }
 /** Whether the model has a hand in any of these. What Lohankha translates is
  *  shown as it came. */
@@ -171,18 +177,23 @@ const fixed = new Map();
 function polish(q, from, to, draft) {
   const key = `${from}|${to}|${q}|${draft}`;
   if (!RELAY.url) return draft;
+  const once = async () => {
+    const r = await fetch(RELAY.url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ q, from, to, drafts: [draft] }), referrerPolicy: "no-referrer", credentials: "omit", signal: AbortSignal.timeout?.(POLISH_MS) });
+    return r.ok ? ((await r.json()).text || "").trim() : "";
+  };
   if (!fixed.has(key)) fixed.set(key, (async () => {
+    let again;
     try {
-      const r = await fetch(RELAY.url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ q, from, to, drafts: [draft] }), referrerPolicy: "no-referrer", credentials: "omit", signal: AbortSignal.timeout?.(POLISH_MS) });
-      const t = r.ok ? ((await r.json()).text || "").trim() : "";
+      const t = await Promise.race([once(), new Promise((ok, no) => { again = setTimeout(() => once().then(ok, no), SLOW_MS); })]);
       if (soundFix(t, draft, `${q} ${draft}`, to)) return t;
-    } catch { /* offline, too slow or used up */ }
+    } catch { /* offline, too slow or used up */ } finally { clearTimeout(again); }
     fixed.delete(key);
     return draft;
   })());
   return fixed.get(key);
 }
-const POLISH_MS = 8000;                 // it takes 1 to 2 seconds, seldom 6
+// It takes half a second. One in a hundred hangs, and asking again then is quicker.
+const SLOW_MS = 2500, POLISH_MS = 8000;
 
 /** ``text`` line by line, in pieces the translator takes. */
 async function pieces(text, to, one) {
@@ -200,12 +211,10 @@ async function pieces(text, to, one) {
  *  Cantonese goes by way of Mandarin, both ways: straight from English 7 of 26
  *  everyday sentences were wrong ("He stood me up" made him help me to my
  *  feet), by way of Mandarin none (2026-12-27). Showing the language model
- *  the straight one as well changed the wording but fixed nothing: 36 of 36
- *  were right without it.
+ *  the straight one as well fixed nothing.
  *
- *  Mandarin, Japanese, Korean and Vietnamese come correct but stiff, like a
- *  textbook, so the language model says them the way people talk
- *  (2026-12-28). ``raw`` leaves that out, for Mandarin on the way to another
+ *  All of it comes correct but stiff, like a textbook, so the language model
+ *  says it the way people talk (2026-12-28). ``raw`` leaves that out, for Mandarin on the way to another
  *  language. */
 export async function translate(text, from, to, { simplified = false, raw = false } = {}) {
   if (from === to) return text;

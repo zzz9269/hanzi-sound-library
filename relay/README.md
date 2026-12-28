@@ -14,19 +14,25 @@ What Lohankha translates is never changed.
 
 | Into | Model | Neurons a sentence |
 |---|---|---|
-| Cantonese (and Cantonese into Mandarin) | `gpt-oss-120b` | about 12 |
-| Mandarin, Japanese, Korean, Vietnamese | `gemma-4-26b-a4b-it`, thinking off | about 3 |
+| Cantonese, Mandarin, Japanese, Korean, Vietnamese | `gemma-4-26b-a4b-it`, thinking off | about 3 |
+| Mandarin, from Cantonese | `gpt-oss-120b` | about 12 |
 
-The free plan gives 10,000 neurons a day: about 400 short sentences into every
-language at once, or some 3,000 into one of the four. When they run out the calls
+The free plan gives 10,000 neurons a day: about 600 short sentences into every
+language at once, or some 3,000 into one of them. When they run out the calls
 fail and cost nothing, and the page shows the machine translation as it is.
 
-Compared on 28 December 2026 on sentences about who did what and whose it is ("Can
-I stay at your house?"): `gpt-oss-120b` lost the meaning of some in Japanese and
-Korean, and thinking longer mended the Japanese but took 7 seconds (at most 22). Gemma 4
-with a few worked examples in its instructions got them right in 0.7. Without
-the examples it too made my home of yours, so test any change to them on such
-sentences.
+Compared on 28 December 2026:
+
+- **Who did what, and whose it is** ("Can I stay at your house?"): `gpt-oss-120b`
+  lost the meaning of some in Japanese and Korean, and thinking longer mended the
+  Japanese but took 7 seconds (at most 22). Gemma 4 with a few worked examples in
+  its instructions got them right in half a second. Without the examples it too
+  made my home of yours.
+- **Set phrases** ("Can I get the bill please?"): told to change the draft as
+  little as possible, `gpt-oss-120b` left Cantonese as 可唔可以俾張單呀. Gemma 4, told to
+  say what people say at that moment, has 唔該，埋單呀.
+
+Test any change to the instructions on both kinds, in all five languages.
 
 **It is switched on**, with Lohankha, at `https://relay.hanzi-sound.workers.dev/`
 (since 27 December 2026). To switch it off, empty `RELAY.url` in
