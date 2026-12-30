@@ -11,6 +11,7 @@
 import * as D from "./data.js";
 import { isKata } from "./notation.js";
 import { numberWord, readAlone } from "./ja-alone.js";
+import { readParts } from "./ja-parts.js";
 import { kanjiValue, readNumber } from "./numbers.js";
 
 // ------------------------------------------------------- how verbs change --
@@ -105,7 +106,7 @@ function formsAt(list, ents, i) {
     const fs = common.filter((f) => f.mark === best || HINTED.test(f.read));
     // 見に行く: one kanji alone is only taken for a verb there
     if (L < 2 && !/^に[行来いき]/.test(list.slice(i + L, i + L + 2).join(""))) continue;
-    out.set(L, { w: fs[0].w, fs, bare: best === "=", rare: fs[0].rare, cost: fs[0].rare ? 0.25 : 0 });
+    out.set(L, { w: fs[0].w, fs, bare: best === "=", rare: fs[0].rare, cost: fs[0].rare ? 0.15 : 0 });
   }
   return out;
 }
@@ -152,16 +153,27 @@ export function splitWords(n, word) {
 
 /** The same for Japanese with kana: the split that leaves the fewest kanji
  *  over, then the one with the fewest words. 電話した is 電話 + した, not
- *  電 + 話した. On a tie the last word is the longest. */
-function splitJa(list, word) {
+ *  電 + 話した. A kanji is left over sooner where it often joins a word: 犯罪 +
+ *  数, not 犯 + 罪数. On a tie the last word is the longest. */
+function splitJa(list, word, ents = []) {
+  const joins = (k) => {
+    const num = (x) => NUMERAL.test(list[x] || "");
+    if (num(k)) return !num(k - 1) && !num(k + 1) && D.isHan(list[k + 1] || "") && !/[月日人]/.test(list[k + 1]) ? 2.6 : 0;      // 三 + 時間
+    if (list[k] === "目" && list[k - 1] === "番") return 0;                                       // 三 + 番目
+    const [, pre, suf] = ents[k]?.xp || [], han = (x) => D.isHan(list[x] || "");
+    return Math.min(3, Math.max(han(k + 1) ? Math.log1p(BEFORE_WORD.has(list[k]) ? 99 : pre || 0) : 0, han(k - 1) ? Math.log1p(suf || 0) : 0)) * 0.8;
+  };
+  const inNumber = (i) => (NUMERAL.test(list[i - 1] || "") && NUMERAL.test(list[i] || "") ? 2 : 0);      // 十八 + 歳, not 十 + 八歳
+  // 蜜蜂の巣 isn't 蜜 + 蜂の巣, 橋の上流 isn't 橋の上 + 流, 床一面 isn't the name 床一 + 面
+  const cutsOff = (i, p, L) => !p.fs && (/の/.test(p.w || "") && [list[i - 1], list[i + L]].some((c) => D.isHan(c || "")) || p.name && NUMERAL.test(list[i + L - 1]) && D.isHan(list[i + L] || ""));
   const n = list.length, cost = [0], from = [null];
   for (let j = 1; j <= n; j++) {
     cost[j] = Infinity;
     for (let L = Math.min(20, j); L >= 1; L--) {
-      const p = cost[j - L] + 1 < cost[j] && word(j - L, L), c = p && cost[j - L] + 1 + (p.cost || 0);
+      const p = cost[j - L] + 1 < cost[j] && word(j - L, L), c = p && cost[j - L] + 1 + (p.cost || 0) + (cutsOff(j - L, p, L) ? 3 : 0) + inNumber(j - L);
       if (p && c < cost[j]) { cost[j] = c; from[j] = [j - L, p, L]; }
     }
-    const skip = cost[j - 1] + (D.isHan(list[j - 1]) ? 10 : 0.1);
+    const skip = cost[j - 1] + (inNumber(j - 1) || inNumber(j) ? 7 : D.isHan(list[j - 1]) ? 10 - joins(j - 1) : 0.1);      // 7: 四十八 is read as a number
     if (skip < cost[j]) { cost[j] = skip; from[j] = null; }
   }
   const out = [];
@@ -169,6 +181,8 @@ function splitJa(list, word) {
   return out;
 }
 
+// put before any word: 各部屋 is 各 + 部屋, not 各部 + 屋
+const BEFORE_WORD = new Set("各毎全約同両当某数何幾他");
 // said one way after a name: 札幌駅 さっぽろえき
 const NAME_TAIL = { 君: "くん", 駅: "えき", 市: "し", 区: "く", 県: "けん", 氏: "し", 様: "さま" };
 const JA_NAME_MAX = 8;      // longer text without kana is Chinese, not a name
@@ -180,6 +194,7 @@ const SUFFIX = { 通り: "どおり", 好き: "ずき", 作り: "づくり", 絡
 // 成人向け is 成人 + 向け, not the word 成人向 + け
 const AFTER_NOUN = /^([はがをにのともでへやかねよさしだなどばごじちおあこそほわぜぞゆ]|す(?!ぎ)|ま(?![なずれせ])|ら(?![なずれせ])|せ(?=[ずよりぬねん]|ざる)|くらい|ください|くん|くれ|ぐらい|っぽ|って|つ[きい]|み[たなん]|た[ちだめら]|き[りっ]|い[たるまてなくらかつ]|け[どれん]|ず[つくっ]|んち|め[がち]|う[ちしえ]|てき|えば)/;
 const COUNTED = /^[一二三四五六七八九十百千][個円頭品台本枚匹回度番階人年月日時分秒歳才週室窓石ヶケか]/;
+const NUMERAL = /^[一二三四五六七八九十百千万億]$/;
 const hasKana = (list) => list.some((c) => /[ぁ-ヿ]/.test(c));
 /** Whether to look for Japanese names in this text. */
 export const mayHaveNames = (list) => list.length <= JA_NAME_MAX || hasKana(list);
@@ -244,6 +259,7 @@ export function jaCells(list, ents, { overrides = null, base = "", names = null 
   };
   const name = (i, L) => {
     if (!names || L < 2 || L > JA_NAME_MAX || !D.isHan(list[i])) return null;
+    if (n > L && list.slice(i, i + L).every((c) => NUMERAL.test(c))) return null;          // 二万, not the surname にま
     // 水の, 三頭: in a sentence, a noun and の, a number and what it counts
     if (L < n && (/[のはがをにともで]/.test(list[i + L - 1]) || kana && COUNTED.test(list.slice(i, i + 2).join("")))) return null;
     for (const w of spelled(i, L)) {
@@ -260,8 +276,11 @@ export function jaCells(list, ents, { overrides = null, base = "", names = null 
     return w ? (names(w).length > 1 ? name(i, L) : word(i, L)) : null;
   };
   const given = (i, L) => {
-    const w = spelled(i, L).find((x) => names("*" + x));
-    return w ? { w, reads: names("*" + w).replace("?", "").split(","), name: true, unclear: names("*" + w).includes("?") } : null;
+    for (const mark of "*@") {
+      const w = spelled(i, L).find((x) => names(mark + x)), r = w && names(mark + w);
+      if (r) return { w, reads: r.replace(/^[!?]+/, "").split(","), name: true, given: mark === "@", unclear: r.includes("?") };
+    }
+    return null;
   };
   const person = (a, b) => {
     if (word(a, b - a) || name(a, b - a)) return [];
@@ -278,7 +297,7 @@ export function jaCells(list, ents, { overrides = null, base = "", names = null 
     return [];
   };
   const full = (ws) => list.every((c, i) => !D.isHan(c) || ws.some(([s, , L]) => i >= s && i < s + L));
-  const split = (look) => (kana ? splitJa(list, look) : splitWords(n, look));
+  const split = (look) => (kana || n <= JA_NAME_MAX ? splitJa(list, look, ents) : splitWords(n, look));
   let words = split(word);
   if (names) {
     const known = [];
@@ -398,5 +417,53 @@ export function jaCells(list, ents, { overrides = null, base = "", names = null 
       alone: a ? { also: a.reads.slice(a.unclear ? 2 : 1), unclear: a.unclear, number: a.number } : null });
     i++;
   }
-  return cells;
+  return kana || n <= JA_NAME_MAX ? readWhole(cells, list, ents, { kana, base, spelled }) : cells;
 }
+
+/** Kanji beside each other that no dictionary has as a word (徹底 + 度), read
+ *  together from how each is read in other compounds. The words among them
+ *  keep their own reading. */
+function readWhole(cells, list, ents, { kana, base, spelled }) {
+  const rules = D.jaPartRules?.();
+  if (!rules) return cells;
+  const out = [];
+  let i = 0;                                                    // where the cell starts in the text
+  const kanji = (c) => c.han && Array.from(c.ch).every((x) => D.isHan(x) || x === "々");
+  const loose = (c) => !c.word && !c.alone && c.how !== "picked";
+  for (let a = 0; a < cells.length;) {
+    let b = a, len = 0;
+    while (b < cells.length && kanji(cells[b])) len += Array.from(cells[b++].ch).length;
+    if (b === a) { i += Array.from(cells[a].ch).length; out.push(cells[a++]); continue; }
+    const run = cells.slice(a, b), from = i, next = list.slice(i + len, i + len + 4).join("");
+    a = b;
+    i += len;
+    // 大忙しい: the last kanji goes on in kana
+    const cut = /^[ぁ-ゖ]/.test(next) && !AFTER_NOUN.test(next) && !/^[やもかよねさ]/.test(next);
+    if (len < 2 || !run.some(loose) || cut && loose(run.at(-1))) { out.push(...run); continue; }
+    const open = run.map(loose);
+    let at = from;
+    const slots = run.map((c, k) => {
+      const p = at;
+      at += Array.from(c.ch).length;
+      if (!open[k]) return { read: hiraOf(c.r.t.split("／")[0]) };
+      const xp = ents[p]?.xp?.[0];
+      return { parts: xp, first: p === from && !/[ァ-ヶー]/.test(list[p - 1] || ""), last: k === run.length - 1 };
+    });
+    if (slots.some((s) => s.read === "" || !s.read && !s.parts)) { out.push(...run); continue; }
+    const best = readParts(slots, rules);
+    for (let k = 0; k < run.length;) {
+      if (!open[k]) { out.push(run[k++]); continue; }
+      let e = k;
+      while (e < run.length && open[e]) e++;
+      const by = new Map();
+      for (const x of best) { const t = x.parts.slice(k, e).join(""); by.set(t, (by.get(t) || 0) + x.p); }
+      const rs = [...by].sort((x, y) => y[1] - x[1]), unclear = rs.length > 1 && rs[0][1] < 1.5 * rs[1][1];
+      const ch = run.slice(k, e).map((c) => c.ch).join("");
+      out.push({ ch, r: { t: rs.slice(0, unclear ? 2 : 1).map((x) => x[0]).join("／"), e: "" }, han: true, pos: run[k].pos, how: "word", known: true,
+        word: { spelling: ch, also: rs.slice(unclear ? 2 : 1, 3).filter((x) => x[1] > 0.15).map((x) => x[0]), unclear, guess: true, looked: run[k].looked } });
+      k = e;
+    }
+  }
+  return out;
+}
+const hiraOf = (s) => s.replace(/[ァ-ヶ]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 96));

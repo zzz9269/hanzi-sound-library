@@ -1030,6 +1030,7 @@ def share_ja_types(jt: dict, entries: dict, colidx: dict) -> dict[str, dict]:
 # How Japanese reads each written word, from JMdict (ja_words.py)
 JA_WORDS = paths.DATA_DIR / "raw" / "jmdict" / "ja_words.json"
 JA_VERBS = JA_WORDS.with_name("ja_verbs.json")      # and its verbs' stems (ja_verbs.py)
+JA_PARTS = JA_WORDS.with_name("ja_parts.json")
 JA_SINGLE = JA_WORDS.with_name("ja_single.json")    # and one kanji by itself (ja_single.py)
 KANJI_VARIANTS = Path(__file__).resolve().parent / "data" / "kanji_variants.json"
 
@@ -1507,6 +1508,10 @@ def build(out: Path = OUT, verbose=True):
         shards[f"{ord(first) >> 8:x}"][first]["xv"] = dict(sorted(stems.items()))
     for first, reads in kanji_alone_ja(all_entries).items():
         shards[f"{ord(first) >> 8:x}"][first]["xs"] = reads
+    ja_part = json.loads(JA_PARTS.read_text("utf-8"))
+    for c, text in ja_part["k"].items():                 # its readings inside compounds (ja_parts.py)
+        if c in all_entries:
+            shards[f"{ord(c) >> 8:x}"][c]["xp"] = [text, *ja_part["a"].get(c, [0, 0])]
     for c, js in jf.items():
         shards[f"{ord(c) >> 8:x}"][c]["jf"] = js
     if verbose and xj:
@@ -1603,6 +1608,7 @@ def build(out: Path = OUT, verbose=True):
     columns_json = json.dumps(columns, ensure_ascii=False, sort_keys=True).encode()
     h.update(columns_json)
     _dump(out / "meta.json", {
+        "japarts": {k: ja_part[k] for k in "st"},
         "built": time.strftime("%Y-%m-%d"), "v": h.hexdigest()[:10], "dictV": hd.hexdigest()[:10],
         "chars": len(data),
         "columns": columns, "shardShift": 8, "common": "".join(common),

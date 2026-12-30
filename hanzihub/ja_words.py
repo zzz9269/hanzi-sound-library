@@ -34,6 +34,8 @@ FIRST = {
     "何分": "なんぷん なにぶん", "二時": "にじ", "相対": "そうたい", "大家": "おおや たいか", "金星": "きんせい", "百歳": "ひゃくさい",
     "春風": "はるかぜ しゅんぷう", "根元": "ねもと", "一滴": "いってき",
 }
+# only inside longer words there (諸葛菜)
+EXTRA = {"諸葛": "しょかつ", "諸葛亮": "しょかつりょう"}
 # read so only in old texts, and in the way of 二年半, 三日間, 日比
 DROP = {"年半", "時中", "間半", "日間", "日比"}
 
@@ -90,7 +92,7 @@ def build(src: Path = SRC) -> dict[str, str]:
         usual = FIRST.get(w, "").split()
         reads = usual + [r for r in reads if r not in usual]
         out[w] = ",".join(reads[:3])
-    return dict(sorted(out.items()))
+    return dict(sorted({**EXTRA, **out}.items()))
 
 
 def main():

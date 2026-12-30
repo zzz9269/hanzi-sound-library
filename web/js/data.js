@@ -132,6 +132,9 @@ export async function jaNames(list, ents) {
   };
 }
 
+/** How the sounds of a Japanese compound affect each other (ja-parts.js). */
+export const jaPartRules = () => META?.japarts;
+
 /** What each Middle Chinese initial and rhyme became, with counts, and each
  *  scholar's reconstruction by rhyme position (hanzihub/correspond.py). */
 export const corr = () => getJSON("corr.json");

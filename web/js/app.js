@@ -732,6 +732,11 @@ function jaNote(cells) {
   const named = uniq(han.filter((c) => c.word?.name)), sure = named.filter((c) => !c.word.unclear), unsure = named.filter((c) => c.word.unclear);
   if (sure.length) parts.push(`${sure.map((c) => J(c.word.spelling)).join(", ")}: read as ${sure.length > 1 ? "names" : "a name"}, from the Japanese names dictionary (JMnedict).`);
   if (unsure.length) parts.push(`${unsure.map((c) => `${J(c.word.spelling)} is a name read ${esc(c.r.t.split("／").join(" or "))}`).join("; ")}. Which one depends on the ${unsure.every((c) => c.word.given) ? "person" : "place or family"}.`);
+  // 徹底度: worked out (readWhole in ja.js)
+  const guess = uniq(han.filter((c) => c.word?.guess)), one = (c) => Array.from(c.ch).length < 2, sureG = guess.filter((c) => !c.word.unclear && !one(c)), added = guess.filter((c) => !c.word.unclear && one(c)), unsureG = guess.filter((c) => c.word.unclear);
+  if (sureG.length) parts.push(`${sureG.map((c) => J(c.word.spelling)).join("、")}: not listed as a word of its own here, so read the way ${sureG.length > 1 ? "these" : "this"} usually ${sureG.length > 1 ? "are" : "is"} in other compounds.`);
+  if (added.length) parts.push(`${added.map((c) => J(c.word.spelling)).join("、")}: read the way ${added.length > 1 ? "they usually are" : "it usually is"} when joined to a word.`);
+  if (unsureG.length) parts.push(`${unsureG.map((c) => `${J(c.word.spelling)} could be ${c.r.t.split("／").map(J).join(" or ")}`).join("; ")}, going by other compounds.`);
   // 降ります: 降る or 降りる, written the same
   const either = uniq(han.filter((c) => c.word?.form && c.word.unclear));
   const of = (w, r) => (w.of?.[r] && w.of[r][0] !== w.form[0] ? ` (${w.of[r][0]})` : "");
