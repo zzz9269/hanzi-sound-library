@@ -306,6 +306,36 @@ export function jaCells(list, ents, { overrides = null, base = "", names = null 
       return [i, other.length ? { ...d, asName: other } : d, L];
     });
   }
+  // a given name standing alone: 徹子, or 徹子さんは. Without kana only when it is
+  // all there is, as other text may be Chinese
+  if (names) {
+    const runs = [];
+    for (let a = 0; a < n; a++) {
+      let b = a;
+      while (b < n && D.isHan(list[b])) b++;
+      if (b > a) runs.push([a, b]);
+      a = Math.max(a, b);
+    }
+    const covered = (a, b) => Array.from({ length: b - a }, (_, k) => a + k).every((i) => words.some(([s, , L]) => i >= s && i < s + L));
+    for (const [a, b] of runs) {
+      if (b - a < 2 || b - a > 4 || (!kana && runs.length > 1) || /[ァ-ヶー]/.test((list[a - 1] || "") + (list[b] || ""))) continue;
+      if (covered(a, b)) {                                     // also an ordinary word: 和子 わこ, 正義 せいぎ
+        const at = words.findIndex(([s, d, L]) => s === a && L === b - a && !d.name && !d.fs);
+        const r = at >= 0 ? names("@" + words[at][1].w) : "";
+        if (!r) continue;
+        const d = words[at][1], reads = r.replace(/^[!?]+/, "").split(",");
+        words[at] = [a, r[0] === "!" ? { ...d, reads: [...new Set([...reads, ...d.reads])], name: true, given: true } : { ...d, asName: [...new Set([...(d.asName || []), ...reads.filter((x) => !d.reads.includes(x))])] }, b - a];
+        continue;
+      }
+      for (const end of NAME_TAIL[list[b - 1]] ? [b, b - 1] : [b]) {
+        const w = end - a > 1 && !(end === b && cuts(a, b - a, true)) && spelled(a, end - a).find((x) => names("@" + x)), r = w && names("@" + w);
+        if (!r) continue;
+        const tail = end < b ? [[b - 1, { w: list[b - 1], reads: [NAME_TAIL[list[b - 1]]] }, 1]] : [];
+        words = [...words.filter(([s, , L]) => s + L <= a || s >= b), [a, { w, reads: r.replace(/^[!?]+/, "").split(","), name: true, given: true, unclear: r[0] === "?" }, end - a], ...tail].sort((x, y) => x[0] - y[0]);
+        break;
+      }
+    }
+  }
   // which verb, now that the words before it are known
   let done = 0, stemEnd = -1;
   words = words.map(([i, d, L]) => {
@@ -348,7 +378,7 @@ export function jaCells(list, ents, { overrides = null, base = "", names = null 
     if (m) {
       const k = m.unclear ? 2 : 1;                            // no usual reading: show two
       cells.push({ ch: list.slice(i, i + m.L).join(""), r: { t: m.reads.slice(0, k).join("／"), e: "" }, han: true, pos, how: "word", known: true,
-        word: { spelling: m.w, also: m.reads.slice(k), name: m.name, unclear: m.unclear, asName: m.asName, looked: !!names, form: m.form, of: m.of } });
+        word: { spelling: m.w, also: m.reads.slice(k), name: m.name, given: m.given, unclear: m.unclear, asName: m.asName, looked: !!names, form: m.form, of: m.of } });
       i += m.L;
       unread = false;
       continue;

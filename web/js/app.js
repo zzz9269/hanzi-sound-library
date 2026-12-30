@@ -731,7 +731,7 @@ function jaNote(cells) {
   const uniq = (cs) => [...new Map(cs.map((c) => [c.word.spelling, c])).values()];
   const named = uniq(han.filter((c) => c.word?.name)), sure = named.filter((c) => !c.word.unclear), unsure = named.filter((c) => c.word.unclear);
   if (sure.length) parts.push(`${sure.map((c) => J(c.word.spelling)).join(", ")}: read as ${sure.length > 1 ? "names" : "a name"}, from the Japanese names dictionary (JMnedict).`);
-  if (unsure.length) parts.push(`${unsure.map((c) => `${J(c.word.spelling)} is a name read ${esc(c.r.t.split("／").join(" or "))}`).join("; ")}. Which one depends on the place or family.`);
+  if (unsure.length) parts.push(`${unsure.map((c) => `${J(c.word.spelling)} is a name read ${esc(c.r.t.split("／").join(" or "))}`).join("; ")}. Which one depends on the ${unsure.every((c) => c.word.given) ? "person" : "place or family"}.`);
   // 降ります: 降る or 降りる, written the same
   const either = uniq(han.filter((c) => c.word?.form && c.word.unclear));
   const of = (w, r) => (w.of?.[r] && w.of[r][0] !== w.form[0] ? ` (${w.of[r][0]})` : "");

@@ -62,8 +62,8 @@ def test_shape(names):
     for w, r in names.items():
         if r == "=":
             continue
-        rs, given = r.lstrip("=?!").split(","), w[0] == "*"
-        assert (1 if given else 2) <= len(w.lstrip("*")) <= (3 if given else 8), w
+        rs, given = r.lstrip("=?!").split(","), w[0] in "*@"
+        assert (1 if w[0] == "*" else 2) <= len(w.lstrip("*@")) <= (3 if given else 8), w
         assert 1 <= len(rs) <= 3 and all(rs) and len(set(rs)) == len(rs), w
         assert "?" not in r or len(rs) > 1, w
 
@@ -89,3 +89,24 @@ def test_court_names_and_restrictions():
     el = ET.fromstring("<entry><k_ele><keb>甲乙</keb></k_ele><k_ele><keb>甲丙</keb></k_ele>"
                        "<r_ele><reb>こうおつ</reb><re_restr>甲乙</re_restr></r_ele><r_ele><reb>かぶと</reb></r_ele></entry>")
     assert N.pairs_of(el) == [("甲乙", "こうおつ"), ("甲乙", "かぶと"), ("甲丙", "かぶと")]
+
+
+def test_given_names_standing_alone(names):
+    """徹子 came out as テツ シ (2026-12-30)."""
+    first = {w: names["@" + w].split(",")[0] for w in ["徹子", "莉子", "洋子", "花子", "直樹", "和子", "千尋"]}
+    assert first == {"徹子": "てつこ", "莉子": "りこ", "洋子": "ようこ", "花子": "はなこ", "直樹": "なおき", "和子": "!かずこ", "千尋": "!ちひろ"}
+    assert names["@哲子"].startswith("?てつこ")                       # could be あきこ
+    assert not {"@百人", "@二機", "@明天", "@一起", "@平安", "@天子", "@電子"} & names.keys()        # ordinary words
+    assert "!" not in names.get("@正義", "")                          # せいぎ first
+
+
+def test_reading_worked_out_from_the_parts():
+    own = {"徹夫": {"てつお": 5}, "洋子": {"ようこ": 9}, "愛子": {"あいこ": 5}}
+    given = {"徹子": {"てつこ", "とおるこ"}, "徹夫": {"てつお"}, "洋子": {"ようこ"}, "愛子": {"あいこ"}}
+    score = N.by_parts(own, given)
+    assert score("徹子", "てつこ") > 10 * score("徹子", "とおるこ")
+    likes = {"ああ": 0.5, "いい": 0.4, "うう": 0.01}
+    assert N.alone({"ああ"}, {}, likes.get) == "ああ"
+    assert N.alone(set(likes), {}, likes.get) == "?ああ,いい"
+    assert N.alone({"ああ", "うう"}, {}, likes.get) == "ああ"
+    assert N.alone(set(likes), {"うう": 5}, likes.get) == "うう"

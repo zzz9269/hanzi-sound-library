@@ -1513,7 +1513,7 @@ def build(out: Path = OUT, verbose=True):
         print(f"[web] {len({w for ws in xj.values() for w in ws}):,} word readings (xj: Japanese)")
     jn = defaultdict(dict)
     for w, r in ja_names.load().items():
-        jn[f"{ord(w.lstrip('*')[0]) >> 5:x}"][w] = r
+        jn[f"{ord(w.lstrip('*@')[0]) >> 5:x}"][w] = r
     for key, d in jn.items():
         _dump(out / "n" / f"{key}.json", d)
     if verbose and jn:

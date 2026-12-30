@@ -17,6 +17,12 @@ or isn't widely used itself (山上 やまがみ) has no mark.
 already reads. A given name is kept under "*": "*一郎" いちろう, to be read only
 after a surname, and only with the readings real people have (three or more).
 
+"@" before a given name of two or three kanji: how it is read standing alone
+(徹子 てつこ), "@!" where that is better known than the ordinary word (和子 かずこ,
+not わこ). JMnedict lists 徹子 as あきらこ, てつこ and とおるこ. The reading real
+people have comes first; where few or none are listed, the one whose parts are
+usual in other people's names (徹 てつ, 子 こ; by_parts).
+
 Left out: little-used names that are ordinary Chinese words (明天, a surname
 めいてん), as someone typing one almost always means the word.
 
@@ -26,6 +32,7 @@ from __future__ import annotations
 
 import gzip
 import json
+import math
 import re
 from collections import defaultdict
 from pathlib import Path
@@ -44,6 +51,7 @@ _PERSON = "full name of a particular person"
 _GIVEN = {"female given name or forename", "male given name or forename",
           "given name or forename, gender not specified"}
 _SKIP = _GIVEN | {"unclassified name"}
+_CHINESE = {"一起", "和好", "大三"}         # everyday Chinese words, though three or more people have the name
 _CITY = set("市区県都府")
 _FAMOUS = 40        # score from which a name outranks an ordinary word: 上野 186, 飛鳥 46; not 山上 15
 
@@ -139,6 +147,53 @@ def people_say(persons, surnames, given):
     return fam, own
 
 
+def _cuts(r: str, k: int):
+    """A reading cut into k parts, one for each kanji."""
+    if k == 1:
+        yield (r,)
+        return
+    for i in range(1, len(r) - k + 2):
+        for rest in _cuts(r[i:], k - 1):
+            yield (r[:i], *rest)
+
+
+def by_parts(own, given, rounds: int = 6):
+    """A score for (name, reading): how usual each kanji's part of it is in
+    given names. Which kana belong to which kanji is worked out from all the
+    names together (EM). Those of real people count most."""
+    data = [(w, r, min(n, 5)) for w, d in own.items() for r, n in d.items()]
+    data += [(w, r, 0.1) for w in sorted(given) for r in sorted(given[w])]
+    prob: dict[str, dict[str, float]] = {}
+    for turn in range(rounds):
+        count: dict[str, dict[str, float]] = defaultdict(lambda: defaultdict(float))
+        for w, r, n in data:
+            cuts = list(_cuts(r, len(w)))
+            like = [math.prod(prob[c].get(p, 1e-6) for c, p in zip(w, cut)) if turn else 1.0 for cut in cuts]
+            for cut, x in zip(cuts, like):
+                for c, p in zip(w, cut):
+                    count[c][p] += n * x / sum(like)
+        prob = {c: {p: v / (sum(d.values()) + 1) for p, v in d.items()} for c, d in count.items()}
+    return lambda w, r: max((math.prod(prob.get(c, {}).get(p, 1e-5) for c, p in zip(w, cut)) for cut in _cuts(r, len(w))), default=0.0)
+
+
+def alone(reads, got: dict[str, int], score) -> str:
+    """How a given name is read by itself: "てつこ", or "?" and the two likeliest.
+    Of names kept out of the counts, the first reading was right for 92% where
+    three people have it, about 85% where its parts are ten times likelier than
+    the next one's; the right one was among two for 92%."""
+    rs = sorted(reads)
+    if len(rs) == 1:
+        return rs[0]
+    if sum(got.values()) >= 3:
+        clear, show = usual(sorted(rs, key=lambda r: -got.get(r, 0)), got)
+        show = [r for r in show if got.get(r)]
+        return ("" if clear or len(show) < 2 else "?") + ",".join(show)
+    # one or two people: some evidence, but not enough by itself
+    val = {r: score(r) * (1 + 3 * got.get(r, 0)) for r in rs}
+    rs.sort(key=lambda r: -val[r])
+    return rs[0] if val[rs[0]] >= 10 * val[rs[1]] else "?" + ",".join(rs[:2])
+
+
 def tidy(w: str, reads: list[str]) -> list[str]:
     """藤原 ふじわら, ふじわらの: the second is the first with the の of old
     court names, unless の is written (上野)."""
@@ -202,6 +257,20 @@ def build(src: Path = SRC, jmdict: Path = JMDICT) -> dict[str, str]:
             clear, show = usual(sorted(got, key=lambda r: -got[r]), got)
             show = [r for r in show if got[r] >= 2]
             out["*" + g] = ("" if clear or len(show) < 2 else "?") + ",".join(show)
+    parts = by_parts(first, given)
+    for g in sorted(given):
+        got = first.get(g, {})
+        had = sum(got.values())
+        if len(g) < 2 or g in words and had < 10 or g in zh and had < 3 or g in _CHINESE \
+                or len(g) == 2 and g[0] in "一二三四五六七八九十百千万" and had < 3:
+            continue                                         # an ordinary word (明天), or 百人, 二機
+        r = alone(given[g], got, lambda r: parts(g, r))                     # noqa: B023
+        if g not in words:
+            out["@" + g] = r
+        elif r.lstrip("?").split(",")[0] not in words[g].split(","):
+            # 和子 かずこ is better known than the word わこ; 正義 せいぎ isn't, nor 陽子 ようし,
+            # a proton
+            out["@" + g] = ("!" if g not in everyday and g != "陽子" and r[0] != "?" and had >= 20 else "") + r
     for w, rs in names.items():
         got = score.get(w, {})
         clear, show = usual(rs, got, entry[w], people[w])
@@ -236,7 +305,7 @@ def main():
     body = "".join(f"{w}\t{r}\n" for w, r in d.items()).encode()
     OUT.write_bytes(gzip.compress(body, 9, mtime=0))        # same input, same file
     print(f"[ja] {len(d):,} names, {sum('?' in r for r in d.values()):,} with no clear reading, "
-          f"{sum(w[0] == '*' for w in d):,} given names, {sum('=' in r for r in d.values()):,} known surnames → "
+          f"{sum(w[0] in '*@' for w in d):,} given names, {sum('=' in r for r in d.values()):,} known surnames → "
           f"{OUT} ({OUT.stat().st_size / 1e6:.1f} MB)")
 
 

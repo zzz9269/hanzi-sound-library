@@ -120,13 +120,14 @@ export const provenance = async (ch) =>
 /** A lookup in the Japanese names dictionary (hanzihub/ja_names.py) for names
  *  starting on any of these characters: 藻岩 → "もいわ". "?" before the readings:
  *  none is clearly the usual one; "!": better known than the ordinary word;
- *  "=": a surname, which a given name ("*一郎") can follow. */
+ *  "=": a surname, which a given name ("*一郎") can follow; "@徹子": a given
+ *  name standing alone. */
 export async function jaNames(list, ents) {
   const key = (c) => c.codePointAt(0) >> 5, got = new Map();
   list.forEach((c, i) => { if (isHan(c)) for (const x of [c, ...Array.from(ents[i]?.jf || "")]) got.set(key(x), {}); });
   await Promise.all([...got.keys()].map(async (k) => got.set(k, await getJSON(`n/${k.toString(16)}.json`).catch(() => ({})))));
   return (w) => {
-    const d = got.get(key(w[0] === "*" ? w.slice(1) : w));
+    const d = got.get(key(/^[*@]/.test(w) ? w.slice(1) : w));
     return d && Object.hasOwn(d, w) ? d[w] : "";
   };
 }
